@@ -1,0 +1,68 @@
+# =====================================================================
+# Git Ignore - TangkapIN (Laravel + Vue Inertia + Vite)
+# =====================================================================
+
+# 1. Environment & Sensitive Credentials (JANGAN PERNAH DI-PUSH!)
+.env
+.env.backup
+.env.production
+.env.local
+.env.*.local
+/auth.json
+
+# 2. Dependencies (Install manual lewat 'composer install' & 'npm install')
+/vendor
+/node_modules
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# 3. Frontend Build & Dev Artifacts (Dihasilkan saat 'npm run dev/build')
+/public/build
+/public/hot
+/public/storage
+/public/fonts-manifest.dev.json
+.vite/
+
+# 4. Storage, Cache, & Logs
+*.log
+/storage/*.key
+/storage/pail
+/storage/debugbar/
+.phpunit.result.cache
+/.phpunit.cache
+/coverage/
+
+# 5. Local Databases (Jika ada yang mencoba SQLite lokal)
+*.sqlite
+*.sqlite-journal
+/database/*.sqlite
+/database/*.sqlite-journal
+
+# 6. IDEs, Text Editors, & AI Tools
+/.github/
+/.vscode
+/.idea
+/.fleet
+/.cursor/
+/.codex
+/.nova
+/.zed
+.gemini/
+.antigravity/
+.phpactor.json
+_ide_helper.php
+_ide_helper_models.php
+.phpstorm.meta.php
+Homestead.json
+Homestead.yaml
+
+# 7. Operating System Files (Windows & Mac)
+.DS_Store
+.AppleDouble
+.LSOverride
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
