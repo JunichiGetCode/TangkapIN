@@ -15,8 +15,17 @@ Route::get('/', function () {
     ]);
 });
 
+// Dispatch dashboard sesuai 3 role (Admin, Nelayan, Customer)
 Route::get('/dashboard', function () {
-    return Inertia::render('Dashboard');
+    $role = auth()->user()?->role;
+
+    return match ($role) {
+        'admin' => redirect()->route('admin.dashboard'),
+        // Menu Nelayan & Customer disiapkan untuk integrasi pengerjaan teman tim
+        'nelayan' => Inertia::render('Dashboard', ['role' => 'nelayan']),
+        'customer' => redirect('/'),
+        default => Inertia::render('Dashboard'),
+    };
 })->middleware(['auth', 'verified'])->name('dashboard');
 
 Route::middleware('auth')->group(function () {

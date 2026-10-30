@@ -33,7 +33,15 @@ class AuthenticatedSessionController extends Controller
 
         $request->session()->regenerate();
 
-        return redirect()->intended(route('dashboard', absolute: false));
+        $role = $request->user()->role;
+
+        // Redirect otomatis sesuai 3 role (Admin, Nelayan, Customer)
+        return match ($role) {
+            'admin' => redirect()->intended(route('admin.dashboard', absolute: false)),
+            'nelayan' => redirect()->intended(route('dashboard', absolute: false)), // Disiapkan untuk modul Nelayan teman tim
+            'customer' => redirect()->intended('/'),                               // Disiapkan untuk katalog Customer teman tim
+            default => redirect()->intended(route('dashboard', absolute: false)),
+        };
     }
 
     /**
@@ -47,6 +55,6 @@ class AuthenticatedSessionController extends Controller
 
         $request->session()->regenerateToken();
 
-        return redirect('/');
+        return redirect()->route('login');
     }
 }
