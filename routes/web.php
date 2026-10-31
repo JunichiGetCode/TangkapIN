@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\AdminDashboardController;
+use App\Http\Controllers\Admin\DataPanenController;
 use App\Http\Controllers\ProfileController;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
@@ -35,8 +36,14 @@ Route::middleware('auth')->group(function () {
 });
 
 // ---- ADMIN ROUTES ----
-Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
-    Route::get('/dashboard', [AdminDashboardController::class, 'index'])->name('admin.dashboard');
+Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(function () {
+    Route::get('/dashboard', [AdminDashboardController::class, 'index'])->name('dashboard');
+
+    // US-02: Data Panen — CRUD dengan pemilihan nelayan
+    Route::get('/data-panen', [DataPanenController::class, 'index'])->name('data-panen.index');
+    Route::post('/data-panen', [DataPanenController::class, 'store'])->name('data-panen.store');
+    Route::put('/data-panen/{id}', [DataPanenController::class, 'update'])->name('data-panen.update');
+    Route::delete('/data-panen/{id}', [DataPanenController::class, 'destroy'])->name('data-panen.destroy');
 });
 
 // Shortcut logout via browser GET URL

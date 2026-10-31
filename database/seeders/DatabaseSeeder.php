@@ -37,6 +37,31 @@ class DatabaseSeeder extends Seeder
             ]
         );
 
+        // Nelayan tambahan (sesuai mockup Data Panen)
+        $nelayanList = [
+            ['name' => 'Abdul Karim',    'email' => 'abdulkarim@tangkapin.id'],
+            ['name' => 'Rahmat Hidayat', 'email' => 'rahmat@tangkapin.id'],
+            ['name' => 'Junaidi',        'email' => 'junaidi@tangkapin.id'],
+            ['name' => 'Hasan Basri',    'email' => 'hasan@tangkapin.id'],
+            ['name' => 'M. Yusuf',       'email' => 'myusuf@tangkapin.id'],
+            ['name' => 'Supriadi',       'email' => 'supriadi@tangkapin.id'],
+            ['name' => 'Ahmad Fauzi',    'email' => 'ahmadfauzi@tangkapin.id'],
+            ['name' => 'Irwan Saputra',  'email' => 'irwan@tangkapin.id'],
+        ];
+
+        $nelayanUsers = [];
+        foreach ($nelayanList as $n) {
+            $nelayanUsers[] = User::firstOrCreate(
+                ['email' => $n['email']],
+                [
+                    'name'     => $n['name'],
+                    'password' => Hash::make('password'),
+                    'role'     => 'nelayan',
+                    'status'   => 'active',
+                ]
+            );
+        }
+
         $customer = User::firstOrCreate(
             ['email' => 'customer@tangkapin.id'],
             [
@@ -73,20 +98,76 @@ class DatabaseSeeder extends Seeder
             ['description' => 'Ikan air laut kaya omega-3 yang terjangkau dan digemari masyarakat luas.']
         );
 
+        $udang = FishSpecies::firstOrCreate(
+            ['name' => 'Udang Windu'],
+            ['description' => 'Udang laut berukuran besar dengan rasa manis, komoditas ekspor unggulan.']
+        );
+
+        $rajungan = FishSpecies::firstOrCreate(
+            ['name' => 'Rajungan'],
+            ['description' => 'Kepiting laut dengan daging lembut dan gurih, banyak diolah menjadi produk kaleng.']
+        );
+
+        $cumi = FishSpecies::firstOrCreate(
+            ['name' => 'Cumi Segar'],
+            ['description' => 'Cumi laut segar yang kaya protein, bisa diolah menjadi berbagai masakan.']
+        );
+
+        $kerapu = FishSpecies::firstOrCreate(
+            ['name' => 'Kerapu Macan'],
+            ['description' => 'Ikan karang premium dengan nilai ekonomi tinggi dan permintaan ekspor besar.']
+        );
+
+        $lobster = FishSpecies::firstOrCreate(
+            ['name' => 'Lobster Pasir'],
+            ['description' => 'Lobster laut yang diminati pasar Asia, bernilai jual sangat tinggi.']
+        );
+
         // 3. Contoh Data Tangkapan Awal (Catch Records)
         $catch1 = CatchRecord::create([
-            'user_id' => $nelayan->user_id,
-            'species_id' => $tuna->species_id,
-            'weight_kg' => 75.50,
+            'user_id'      => $nelayan->user_id,
+            'species_id'   => $tuna->species_id,
+            'weight_kg'    => 75.50,
             'capture_date' => now()->subDays(1)->toDateString(),
         ]);
 
         $catch2 = CatchRecord::create([
-            'user_id' => $nelayan->user_id,
-            'species_id' => $kakap->species_id,
-            'weight_kg' => 40.00,
+            'user_id'      => $nelayan->user_id,
+            'species_id'   => $kakap->species_id,
+            'weight_kg'    => 40.00,
             'capture_date' => now()->toDateString(),
         ]);
+
+        // Catch records tambahan untuk pengujian halaman Data Panen
+        $allNelayan = array_merge([$nelayan], $nelayanUsers);
+        $allSpecies = [$tuna, $tongkol, $cakalang, $kakap, $kembung, $udang, $rajungan, $cumi, $kerapu, $lobster];
+
+        $sampleCatches = [
+            ['nelayan' => 'Abdul Karim',    'species' => 'Ikan Kakap Merah',       'weight' => 32.50, 'days_ago' => 0],
+            ['nelayan' => 'Rahmat Hidayat', 'species' => 'Ikan Tongkol',           'weight' => 55.00, 'days_ago' => 1],
+            ['nelayan' => 'Junaidi',        'species' => 'Udang Windu',            'weight' => 18.75, 'days_ago' => 1],
+            ['nelayan' => 'Hasan Basri',    'species' => 'Rajungan',               'weight' => 12.00, 'days_ago' => 2],
+            ['nelayan' => 'M. Yusuf',       'species' => 'Ikan Tuna Sirip Kuning', 'weight' => 88.00, 'days_ago' => 2],
+            ['nelayan' => 'Supriadi',       'species' => 'Cumi Segar',             'weight' => 24.50, 'days_ago' => 3],
+            ['nelayan' => 'Ahmad Fauzi',    'species' => 'Kerapu Macan',           'weight' => 15.00, 'days_ago' => 3],
+            ['nelayan' => 'Irwan Saputra',  'species' => 'Lobster Pasir',          'weight' => 9.80,  'days_ago' => 4],
+            ['nelayan' => 'Pak Joko (Nelayan)', 'species' => 'Ikan Cakalang',      'weight' => 61.25, 'days_ago' => 4],
+            ['nelayan' => 'Abdul Karim',    'species' => 'Ikan Kembung',           'weight' => 47.00, 'days_ago' => 5],
+        ];
+
+        foreach ($sampleCatches as $sample) {
+            $nelayanUser = collect($allNelayan)->first(fn($u) => $u->name === $sample['nelayan']);
+            $speciesObj  = collect($allSpecies)->first(fn($s) => $s->name === $sample['species']);
+
+            if ($nelayanUser && $speciesObj) {
+                CatchRecord::create([
+                    'user_id'      => $nelayanUser->user_id,
+                    'species_id'   => $speciesObj->species_id,
+                    'weight_kg'    => $sample['weight'],
+                    'capture_date' => now()->subDays($sample['days_ago'])->toDateString(),
+                ]);
+            }
+        }
 
         // 4. Contoh Produk Siap Jual di Etalase (Products)
         Product::create([

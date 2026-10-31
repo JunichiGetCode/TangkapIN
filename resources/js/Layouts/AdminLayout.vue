@@ -1,36 +1,36 @@
 <script setup>
 import { Link, usePage } from '@inertiajs/vue3';
-
-defineProps({
-    currentRoute: {
-        type: String,
-        default: 'admin.dashboard',
-    },
-});
+import { computed } from 'vue';
 
 const page = usePage();
-const user = page.props.auth?.user || {
+
+const user = computed(() => page.props.auth?.user || {
     name: 'Andi Rahman',
     role: 'Admin',
     email: 'admin@tangkapin.id',
-};
+});
 
-const userInitials = (user.name || 'AR')
-    .split(' ')
-    .map((n) => n[0])
-    .join('')
-    .substring(0, 2)
-    .toUpperCase();
+const userInitials = computed(() =>
+    (user.value.name || 'AR')
+        .split(' ')
+        .map((n) => n[0])
+        .join('')
+        .substring(0, 2)
+        .toUpperCase()
+);
 
 const menuItems = [
-    { name: 'Dashboard', route: 'admin.dashboard', icon: 'dashboard' },
-    { name: 'Data Panen', route: 'admin.dashboard', icon: 'panen' },
-    { name: 'Etalase', route: 'admin.dashboard', icon: 'etalase' },
-    { name: 'Pesanan & Logistik', route: 'admin.dashboard', icon: 'pesanan' },
-    { name: 'Evaluasi Ekonomi', route: 'admin.dashboard', icon: 'evaluasi' },
-    { name: 'Master Data', route: 'admin.dashboard', icon: 'master' },
-    { name: 'Pengguna', route: 'admin.dashboard', icon: 'pengguna' },
+    { name: 'Dashboard',          route: 'admin.dashboard',        urlPrefix: '/admin/dashboard',  icon: 'dashboard' },
+    { name: 'Data Panen',         route: 'admin.data-panen.index', urlPrefix: '/admin/data-panen', icon: 'panen'     },
+    { name: 'Etalase',            route: 'admin.dashboard',        urlPrefix: '/admin/etalase',    icon: 'etalase'   },
+    { name: 'Pesanan & Logistik', route: 'admin.dashboard',        urlPrefix: '/admin/pesanan',    icon: 'pesanan'   },
+    { name: 'Evaluasi Ekonomi',   route: 'admin.dashboard',        urlPrefix: '/admin/evaluasi',   icon: 'evaluasi'  },
+    { name: 'Master Data',        route: 'admin.dashboard',        urlPrefix: '/admin/master',     icon: 'master'    },
+    { name: 'Pengguna',           route: 'admin.dashboard',        urlPrefix: '/admin/pengguna',   icon: 'pengguna'  },
 ];
+
+// Cek apakah menu item aktif berdasarkan URL saat ini (reaktif otomatis)
+const isActive = (item) => page.url.startsWith(item.urlPrefix);
 </script>
 
 <template>
@@ -61,7 +61,7 @@ const menuItems = [
                                 :href="route(item.route)"
                                 class="flex items-center gap-3.5 rounded-xl px-4 py-3 text-[13px] font-semibold transition-all duration-150"
                                 :class="
-                                    item.name === 'Dashboard' && currentRoute === 'admin.dashboard'
+                                    isActive(item)
                                         ? 'bg-[#C2410C] text-white shadow-[0px_7px_18px_rgba(7,27,29,0.333)]'
                                         : 'text-[#BFD0D1] hover:bg-white/[0.08] hover:text-white'
                                 "
