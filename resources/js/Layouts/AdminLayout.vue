@@ -24,7 +24,7 @@ const userInitials = (user.name || 'AR')
 
 const menuItems = [
     { name: 'Dashboard', route: 'admin.dashboard', icon: 'dashboard' },
-    { name: 'Data Panen', route: 'admin.dashboard', icon: 'panen' },
+    { name: 'Data Panen', route: 'admin.data-panen.index', icon: 'panen' },
     { name: 'Etalase', route: 'admin.dashboard', icon: 'etalase' },
     { name: 'Pesanan & Logistik', route: 'admin.dashboard', icon: 'pesanan' },
     { name: 'Evaluasi Ekonomi', route: 'admin.dashboard', icon: 'evaluasi' },
@@ -61,7 +61,7 @@ const menuItems = [
                                 :href="route(item.route)"
                                 class="flex items-center gap-3.5 rounded-xl px-4 py-3 text-[13px] font-semibold transition-all duration-150"
                                 :class="
-                                    item.name === 'Dashboard' && currentRoute === 'admin.dashboard'
+                                    item.route === currentRoute
                                         ? 'bg-[#C2410C] text-white shadow-[0px_7px_18px_rgba(7,27,29,0.333)]'
                                         : 'text-[#BFD0D1] hover:bg-white/[0.08] hover:text-white'
                                 "
