@@ -121,7 +121,7 @@ function paginateTo(url) {
 
 <template>
     <Head title="Data Panen" />
-    <AdminLayout currentRoute="admin.data-panen">
+    <AdminLayout>
 
         <!-- ─── Flash Notification ─────────────────────────── -->
         <div

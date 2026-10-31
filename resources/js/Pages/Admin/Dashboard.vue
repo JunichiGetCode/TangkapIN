@@ -122,7 +122,7 @@ const chartOptions = {
 </script>
 
 <template>
-    <AdminLayout currentRoute="admin.dashboard">
+    <AdminLayout>
         <template #header-title>
             <h1 class="text-[28px] font-extrabold tracking-[-0.7px] text-[#14282B]">
                 Dashboard
