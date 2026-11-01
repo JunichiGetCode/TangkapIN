@@ -1,6 +1,8 @@
 <?php
 
+use App\Http\Controllers\Admin\AdminCatchRecordController;
 use App\Http\Controllers\Admin\AdminDashboardController;
+use App\Http\Controllers\Admin\AdminMasterDataController;
 use App\Http\Controllers\ProfileController;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
@@ -37,6 +39,18 @@ Route::middleware('auth')->group(function () {
 // ---- ADMIN ROUTES ----
 Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
     Route::get('/dashboard', [AdminDashboardController::class, 'index'])->name('admin.dashboard');
+
+    // Data Panen
+    Route::get('/data-panen', [AdminCatchRecordController::class, 'index'])->name('admin.panen.index');
+    Route::post('/data-panen', [AdminCatchRecordController::class, 'store'])->name('admin.panen.store');
+    Route::put('/data-panen/{id}', [AdminCatchRecordController::class, 'update'])->name('admin.panen.update');
+    Route::delete('/data-panen/{id}', [AdminCatchRecordController::class, 'destroy'])->name('admin.panen.destroy');
+
+    // Master Data — Spesies Ikan
+    Route::get('/master-data/spesies', [AdminMasterDataController::class, 'spesiesIndex'])->name('admin.master-data.spesies');
+    Route::post('/master-data/spesies', [AdminMasterDataController::class, 'spesiesStore'])->name('admin.master-data.spesies.store');
+    Route::put('/master-data/spesies/{id}', [AdminMasterDataController::class, 'spesiesUpdate'])->name('admin.master-data.spesies.update');
+    Route::delete('/master-data/spesies/{id}', [AdminMasterDataController::class, 'spesiesDestroy'])->name('admin.master-data.spesies.destroy');
 });
 
 // Shortcut logout via browser GET URL
