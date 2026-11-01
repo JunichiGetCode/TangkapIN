@@ -98,6 +98,8 @@ function doDelete() {
         onSuccess: () => {
             showConfirm.value = false;
             deleteTarget.value = null;
+
+            alert('Data panen berhasil dihapus!');
         },
     });
 }
