@@ -19,7 +19,17 @@ class FishSpecies extends Model
     protected $fillable = [
         'name',
         'description',
+        'weight_kg',
+        'capture_date',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'weight_kg' => 'decimal:2',
+            'capture_date' => 'date',
+        ];
+    }
 
     public function catchRecords(): HasMany
     {

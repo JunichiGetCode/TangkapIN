@@ -1,5 +1,6 @@
 <script setup>
 import AdminLayout from '@/Layouts/AdminLayout.vue';
+import { Link } from '@inertiajs/vue3';
 import { Bar } from 'vue-chartjs';
 import {
     Chart as ChartJS,
@@ -122,7 +123,7 @@ const chartOptions = {
 </script>
 
 <template>
-    <AdminLayout>
+    <AdminLayout activeMenu="dashboard">
         <template #header-title>
             <h1 class="text-[28px] font-extrabold tracking-[-0.7px] text-[#14282B]">
                 Dashboard
@@ -320,8 +321,8 @@ const chartOptions = {
                             Hasil tangkapan yang baru dicatat
                         </p>
                     </div>
-                    <button
-                        type="button"
+                    <Link
+                        :href="route('admin.panen.index')"
                         class="inline-flex items-center gap-1.5 rounded-full bg-[#C2410C] px-4 py-2 text-[11px] font-bold text-white shadow-sm transition hover:bg-[#a3360a]"
                     >
                         <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
@@ -329,7 +330,7 @@ const chartOptions = {
                             <line x1="5" y1="12" x2="19" y2="12" />
                         </svg>
                         <span>Input Panen Baru</span>
-                    </button>
+                    </Link>
                 </div>
 
                 <div class="overflow-x-auto">
