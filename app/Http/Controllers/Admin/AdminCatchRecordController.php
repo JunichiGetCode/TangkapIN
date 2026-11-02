@@ -124,7 +124,7 @@ class AdminCatchRecordController extends Controller
         $validated = $request->validate([
             'user_id' => 'required|uuid|exists:users,user_id',
             'species_id' => 'required|uuid|exists:fish_species,species_id',
-            'weight_kg' => 'required|numeric|min:0.1|max:100000',
+            'weight_kg' => 'required|numeric|gt:0|max:100000',
             'capture_date' => 'required|date|before_or_equal:today',
         ], [
             'user_id.required' => 'Pilih nelayan yang melakukan panen.',
@@ -133,7 +133,7 @@ class AdminCatchRecordController extends Controller
             'species_id.exists' => 'Spesies ikan yang dipilih tidak valid.',
             'weight_kg.required' => 'Berat hasil panen wajib diisi.',
             'weight_kg.numeric' => 'Berat harus berupa angka.',
-            'weight_kg.min' => 'Berat panen minimal 0,1 Kg.',
+            'weight_kg.gt' => 'Berat hasil panen harus lebih besar dari 0.',
             'weight_kg.max' => 'Berat panen melebihi batas wajar.',
             'capture_date.required' => 'Tanggal penangkapan wajib diisi.',
             'capture_date.before_or_equal' => 'Tanggal penangkapan tidak boleh melampaui hari ini.',
@@ -155,7 +155,7 @@ class AdminCatchRecordController extends Controller
         $validated = $request->validate([
             'user_id' => 'required|uuid|exists:users,user_id',
             'species_id' => 'required|uuid|exists:fish_species,species_id',
-            'weight_kg' => 'required|numeric|min:0.1|max:100000',
+            'weight_kg' => 'required|numeric|gt:0|max:100000',
             'capture_date' => 'required|date|before_or_equal:today',
         ], [
             'user_id.required' => 'Pilih nelayan yang melakukan panen.',
@@ -164,7 +164,7 @@ class AdminCatchRecordController extends Controller
             'species_id.exists' => 'Spesies ikan yang dipilih tidak valid.',
             'weight_kg.required' => 'Berat hasil panen wajib diisi.',
             'weight_kg.numeric' => 'Berat harus berupa angka.',
-            'weight_kg.min' => 'Berat panen minimal 0,1 Kg.',
+            'weight_kg.gt' => 'Berat hasil panen harus lebih besar dari 0.',
             'weight_kg.max' => 'Berat panen melebihi batas wajar.',
             'capture_date.required' => 'Tanggal penangkapan wajib diisi.',
             'capture_date.before_or_equal' => 'Tanggal penangkapan tidak boleh melampaui hari ini.',
