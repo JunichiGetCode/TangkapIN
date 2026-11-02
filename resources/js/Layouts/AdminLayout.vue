@@ -2,6 +2,13 @@
 import { Link, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
 
+const props = defineProps({
+    activeMenu: {
+        type: String,
+        default: null,
+    },
+});
+
 const page = usePage();
 
 const user = computed(() => page.props.auth?.user || {
@@ -20,17 +27,22 @@ const userInitials = computed(() =>
 );
 
 const menuItems = [
-    { name: 'Dashboard',          route: 'admin.dashboard',        urlPrefix: '/admin/dashboard',  icon: 'dashboard' },
-    { name: 'Data Panen',         route: 'admin.data-panen.index', urlPrefix: '/admin/data-panen', icon: 'panen'     },
-    { name: 'Etalase',            route: 'admin.dashboard',        urlPrefix: '/admin/etalase',    icon: 'etalase'   },
-    { name: 'Pesanan & Logistik', route: 'admin.dashboard',        urlPrefix: '/admin/pesanan',    icon: 'pesanan'   },
-    { name: 'Evaluasi Ekonomi',   route: 'admin.dashboard',        urlPrefix: '/admin/evaluasi',   icon: 'evaluasi'  },
-    { name: 'Master Data',        route: 'admin.dashboard',        urlPrefix: '/admin/master',     icon: 'master'    },
-    { name: 'Pengguna',           route: 'admin.dashboard',        urlPrefix: '/admin/pengguna',   icon: 'pengguna'  },
+    { name: 'Dashboard',          route: 'admin.dashboard',           urlPrefix: '/admin/dashboard',   icon: 'dashboard' },
+    { name: 'Data Panen',         route: 'admin.data-panen.index',    urlPrefix: '/admin/data-panen',  icon: 'panen'     },
+    { name: 'Etalase',            route: 'admin.dashboard',           urlPrefix: '/admin/etalase',     icon: 'etalase'   },
+    { name: 'Pesanan & Logistik', route: 'admin.dashboard',           urlPrefix: '/admin/pesanan',     icon: 'pesanan'   },
+    { name: 'Evaluasi Ekonomi',   route: 'admin.dashboard',           urlPrefix: '/admin/evaluasi',    icon: 'evaluasi'  },
+    { name: 'Master Data',        route: 'admin.master-data.spesies', urlPrefix: '/admin/master-data', icon: 'master'    },
+    { name: 'Pengguna',           route: 'admin.dashboard',           urlPrefix: '/admin/pengguna',    icon: 'pengguna'  },
 ];
 
-// Cek apakah menu item aktif berdasarkan URL saat ini (reaktif otomatis)
-const isActive = (item) => page.url.startsWith(item.urlPrefix);
+// Cek apakah menu item aktif (mendukung activeMenu prop eksplisit atau otomatis via URL)
+const isActive = (item) => {
+    if (props.activeMenu) {
+        return props.activeMenu === item.icon || props.activeMenu === item.name;
+    }
+    return item.urlPrefix ? page.url.startsWith(item.urlPrefix) : false;
+};
 </script>
 
 <template>
