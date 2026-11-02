@@ -41,11 +41,20 @@ Route::middleware('auth')->group(function () {
 Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(function () {
     Route::get('/dashboard', [AdminDashboardController::class, 'index'])->name('dashboard');
 
+<<<<<<< HEAD
     // US-01 & US-02: Data Panen — CRUD dengan pemilihan nelayan
     Route::get('/data-panen', [DataPanenController::class, 'index'])->name('data-panen.index');
     Route::post('/data-panen', [DataPanenController::class, 'store'])->name('data-panen.store');
     Route::put('/data-panen/{id}', [DataPanenController::class, 'update'])->name('data-panen.update');
     Route::delete('/data-panen/{id}', [DataPanenController::class, 'destroy'])->name('data-panen.destroy');
+=======
+    // Data Panen (US-07: Seleksi Hasil Tangkapan Layak Jual)
+    Route::get('/data-panen', [AdminCatchRecordController::class, 'index'])->name('admin.panen.index');
+    Route::post('/data-panen', [AdminCatchRecordController::class, 'store'])->name('admin.panen.store');
+    Route::put('/data-panen/{id}', [AdminCatchRecordController::class, 'update'])->name('admin.panen.update');
+    Route::delete('/data-panen/{id}', [AdminCatchRecordController::class, 'destroy'])->name('admin.panen.destroy');
+    Route::post('/data-panen/{id}/jadikan-produk', [AdminCatchRecordController::class, 'jadikanProduk'])->name('admin.panen.jadikan-produk');
+>>>>>>> 962d530 (TAN-35: Menyeleksi hasil tangkapan layak jual)
 
     // Route alias untuk kompatibilitas kode Apo (admin.panen.*)
     Route::get('/panen', [AdminCatchRecordController::class, 'index'])->name('panen.index');
