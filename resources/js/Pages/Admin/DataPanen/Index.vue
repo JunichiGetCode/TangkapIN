@@ -126,7 +126,13 @@ const showModal = ref(false);
 const modalMode = ref('create'); // 'create' | 'edit'
 const editingRecord = ref(null);
 
-const todayDate = new Date().toISOString().split('T')[0];
+const now = new Date();
+
+const todayDate = [
+    now.getFullYear(),
+    String(now.getMonth() + 1).padStart(2, '0'),
+    String(now.getDate()).padStart(2, '0'),
+].join('-');
 
 const form = useForm({
     user_id: '',
@@ -1062,9 +1068,9 @@ function getInitials(name) {
                                     <input
                                         v-model="form.weight_kg"
                                         type="number"
-                                        step="0.1"
-                                        min="0.1"
-                                        placeholder="Contoh: 45.5"
+                                        step="0.01"
+                                        min="0.01"
+                                        placeholder="Contoh: 45.50"
                                         class="w-full rounded-xl border border-[#E4E0D8] bg-white px-3.5 py-2.5 pr-10 text-[12px] font-semibold text-[#14282B] transition focus:border-[#0F2F33] focus:outline-none focus:ring-1 focus:ring-[#0F2F33]"
                                         :class="{ 'border-red-400 focus:border-red-400 focus:ring-red-400': form.errors.weight_kg }"
                                     />
