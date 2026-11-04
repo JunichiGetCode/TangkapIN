@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\AdminCatchRecordController;
 use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\AdminMasterDataController;
+use App\Http\Controllers\Admin\AdminUserController;
 use App\Http\Controllers\ProfileController;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
@@ -52,7 +53,7 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::patch('/data-panen/{id}/publikasikan', [AdminCatchRecordController::class, 'publikasikan'])->name('data-panen.publikasikan');
     Route::patch('/data-panen/{id}/batalkan-publikasi', [AdminCatchRecordController::class, 'batalkanPublikasi'])->name('data-panen.batalkan-publikasi');
 
-    // Route alias untuk kompatibilitas kode Apo (admin.panen.*)
+    // Route alias untuk kompatibilitas kode (admin.panen.*)
     Route::get('/panen', [AdminCatchRecordController::class, 'index'])->name('panen.index');
     Route::post('/panen', [AdminCatchRecordController::class, 'store'])->name('panen.store');
     Route::put('/panen/{id}', [AdminCatchRecordController::class, 'update'])->name('panen.update');
@@ -66,6 +67,11 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::post('/master-data/spesies', [AdminMasterDataController::class, 'spesiesStore'])->name('master-data.spesies.store');
     Route::put('/master-data/spesies/{id}', [AdminMasterDataController::class, 'spesiesUpdate'])->name('master-data.spesies.update');
     Route::delete('/master-data/spesies/{id}', [AdminMasterDataController::class, 'spesiesDestroy'])->name('master-data.spesies.destroy');
+
+    // US-20: Manajemen Pengguna (Menambah akun Nelayan dan Customer)
+    Route::get('/pengguna', [AdminUserController::class, 'index'])->name('pengguna.index');
+    Route::post('/pengguna', [AdminUserController::class, 'store'])->name('pengguna.store');
+    Route::patch('/pengguna/{id}/toggle-status', [AdminUserController::class, 'toggleStatus'])->name('pengguna.toggle-status');
 });
 
 // Shortcut logout via browser GET URL
