@@ -126,7 +126,13 @@ const showModal = ref(false);
 const modalMode = ref('create'); // 'create' | 'edit'
 const editingRecord = ref(null);
 
-const todayDate = new Date().toISOString().split('T')[0];
+const now = new Date();
+
+const todayDate = [
+    now.getFullYear(),
+    String(now.getMonth() + 1).padStart(2, '0'),
+    String(now.getDate()).padStart(2, '0'),
+].join('-');
 
 const form = useForm({
     user_id: '',
@@ -236,6 +242,29 @@ function submitProductForm() {
     productForm.post(route('admin.panen.jadikan-produk', selectedCatchForProduct.value.catch_id), {
         onSuccess: () => closeProductModal(),
         preserveScroll: true,
+    });
+}
+
+// US-09 (TAN-38): Publikasikan / batalkan publikasi produk ke etalase
+const publishingId = ref(null);
+
+function publishProduct(record) {
+    if (!record.product || publishingId.value) return;
+    if (!window.confirm(`Publikasikan ${record.species_name} ke etalase?`)) return;
+    publishingId.value = record.catch_id;
+    router.patch(route('admin.panen.publikasikan', record.catch_id), {}, {
+        preserveScroll: true,
+        onFinish: () => (publishingId.value = null),
+    });
+}
+
+function unpublishProduct(record) {
+    if (!record.product || publishingId.value) return;
+    if (!window.confirm(`Batalkan publikasi ${record.species_name} dari etalase?`)) return;
+    publishingId.value = record.catch_id;
+    router.patch(route('admin.panen.batalkan-publikasi', record.catch_id), {}, {
+        preserveScroll: true,
+        onFinish: () => (publishingId.value = null),
     });
 }
 
@@ -739,6 +768,28 @@ function getInitials(name) {
                                         <span>{{ item.is_published ? 'Atur Produk' : 'Jadikan Produk' }}</span>
                                     </button>
 
+                                    <!-- US-09 (TAN-38): Publikasikan / Batalkan Publikasi -->
+                                    <button
+                                        v-if="item.has_product && !item.is_published"
+                                        type="button"
+                                        :disabled="publishingId === item.catch_id"
+                                        @click="publishProduct(item)"
+                                        class="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-[11px] font-extrabold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-60"
+                                        title="Tayangkan produk ini ke etalase"
+                                    >
+                                        <span>Publikasikan</span>
+                                    </button>
+                                    <button
+                                        v-else-if="item.has_product && item.is_published"
+                                        type="button"
+                                        :disabled="publishingId === item.catch_id"
+                                        @click="unpublishProduct(item)"
+                                        class="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-white px-3 py-1.5 text-[11px] font-extrabold text-red-600 shadow-sm transition hover:bg-red-50 disabled:opacity-60"
+                                        title="Tarik produk dari etalase"
+                                    >
+                                        <span>Batalkan Publikasi</span>
+                                    </button>
+
                                     <!-- Edit Button -->
                                     <button
                                         type="button"
@@ -1062,9 +1113,9 @@ function getInitials(name) {
                                     <input
                                         v-model="form.weight_kg"
                                         type="number"
-                                        step="0.1"
-                                        min="0.1"
-                                        placeholder="Contoh: 45.5"
+                                        step="0.01"
+                                        min="0.01"
+                                        placeholder="Contoh: 45.50"
                                         class="w-full rounded-xl border border-[#E4E0D8] bg-white px-3.5 py-2.5 pr-10 text-[12px] font-semibold text-[#14282B] transition focus:border-[#0F2F33] focus:outline-none focus:ring-1 focus:ring-[#0F2F33]"
                                         :class="{ 'border-red-400 focus:border-red-400 focus:ring-red-400': form.errors.weight_kg }"
                                     />

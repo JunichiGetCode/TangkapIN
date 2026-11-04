@@ -37,16 +37,16 @@ class DatabaseSeeder extends Seeder
             ]
         );
 
-        // Nelayan tambahan (sesuai mockup Data Panen)
+        // Akun Nelayan & Customer (sesuai Mockup Manajemen Pengguna & Data Panen)
         $nelayanList = [
-            ['name' => 'Abdul Karim',    'email' => 'abdulkarim@tangkapin.id'],
-            ['name' => 'Rahmat Hidayat', 'email' => 'rahmat@tangkapin.id'],
-            ['name' => 'Junaidi',        'email' => 'junaidi@tangkapin.id'],
-            ['name' => 'Hasan Basri',    'email' => 'hasan@tangkapin.id'],
-            ['name' => 'M. Yusuf',       'email' => 'myusuf@tangkapin.id'],
-            ['name' => 'Supriadi',       'email' => 'supriadi@tangkapin.id'],
-            ['name' => 'Ahmad Fauzi',    'email' => 'ahmadfauzi@tangkapin.id'],
-            ['name' => 'Irwan Saputra',  'email' => 'irwan@tangkapin.id'],
+            ['name' => 'Abdul Karim',    'email' => 'abdul.karim@tangkapin.id', 'status' => 'active'],
+            ['name' => 'Rahmat Hidayat', 'email' => 'rahmat.hidayat@tangkapin.id', 'status' => 'active'],
+            ['name' => 'Junaidi',        'email' => 'junaidi@tangkapin.id', 'status' => 'blocked'],
+            ['name' => 'Hasan Basri',    'email' => 'hasan.basri@tangkapin.id', 'status' => 'active'],
+            ['name' => 'M. Yusuf',       'email' => 'myusuf@tangkapin.id', 'status' => 'active'],
+            ['name' => 'Supriadi',       'email' => 'supriadi@tangkapin.id', 'status' => 'active'],
+            ['name' => 'Ahmad Fauzi',    'email' => 'ahmadfauzi@tangkapin.id', 'status' => 'active'],
+            ['name' => 'Irwan Saputra',  'email' => 'irwan@tangkapin.id', 'status' => 'active'],
         ];
 
         $nelayanUsers = [];
@@ -57,7 +57,26 @@ class DatabaseSeeder extends Seeder
                     'name'     => $n['name'],
                     'password' => Hash::make('password'),
                     'role'     => 'nelayan',
-                    'status'   => 'active',
+                    'status'   => $n['status'],
+                ]
+            );
+        }
+
+        $customerList = [
+            ['name' => 'Rani Prameswari', 'email' => 'rani.prameswari@email.com', 'status' => 'active'],
+            ['name' => 'Bima Santoso',    'email' => 'bima.santoso@email.com',    'status' => 'active'],
+            ['name' => 'Sari Wulandari',  'email' => 'sari.wulandari@email.com',  'status' => 'blocked'],
+            ['name' => 'Dapur Bahari',    'email' => 'admin@dapurbahari.id',      'status' => 'active'],
+        ];
+
+        foreach ($customerList as $c) {
+            User::firstOrCreate(
+                ['email' => $c['email']],
+                [
+                    'name'     => $c['name'],
+                    'password' => Hash::make('password'),
+                    'role'     => 'customer',
+                    'status'   => $c['status'],
                 ]
             );
         }
