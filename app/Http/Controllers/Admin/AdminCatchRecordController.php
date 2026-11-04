@@ -274,4 +274,56 @@ class AdminCatchRecordController extends Controller
         return redirect()->back()
             ->with('success', "Hasil tangkapan {$catch->species->name} ({$validated['stock_kg']} Kg) {$statusText}.");
     }
+
+    /**
+     * US-09 (TAN-38): Mempublikasikan produk ke etalase.
+     * Produk berstatus draf (sudah punya harga & stok) ditayangkan ke etalase.
+     */
+    public function publikasikan(string $id)
+    {
+        $catch = CatchRecord::with(['species', 'product'])->findOrFail($id);
+        $product = $catch->product;
+        $namaIkan = $catch->species->name ?? 'produk';
+
+        if (! $product) {
+            return redirect()->back()
+                ->with('error', 'Hasil tangkapan ini belum dijadikan produk. Atur harga dan stok terlebih dahulu.');
+        }
+
+        if ($product->is_published) {
+            return redirect()->back()
+                ->with('error', "Produk {$namaIkan} sudah tayang di etalase.");
+        }
+
+        // Syarat produk layak tayang: harga & stok valid
+        if ((float) $product->price_per_kg < 500 || (float) $product->stock_kg <= 0) {
+            return redirect()->back()
+                ->with('error', "Produk {$namaIkan} belum bisa dipublikasikan. Lengkapi harga (min. Rp 500/Kg) dan stok terlebih dahulu.");
+        }
+
+        $product->update(['is_published' => true]);
+
+        return redirect()->back()
+            ->with('success', "Produk {$namaIkan} berhasil dipublikasikan ke etalase.");
+    }
+
+    /**
+     * US-09 (TAN-38): Membatalkan publikasi (produk kembali menjadi draf).
+     */
+    public function batalkanPublikasi(string $id)
+    {
+        $catch = CatchRecord::with(['species', 'product'])->findOrFail($id);
+        $product = $catch->product;
+        $namaIkan = $catch->species->name ?? 'produk';
+
+        if (! $product || ! $product->is_published) {
+            return redirect()->back()
+                ->with('error', "Produk {$namaIkan} tidak sedang tayang di etalase.");
+        }
+
+        $product->update(['is_published' => false]);
+
+        return redirect()->back()
+            ->with('success', "Publikasi produk {$namaIkan} dibatalkan. Produk kembali menjadi draf.");
+    }
 }

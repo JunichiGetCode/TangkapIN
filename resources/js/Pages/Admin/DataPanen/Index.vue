@@ -245,6 +245,29 @@ function submitProductForm() {
     });
 }
 
+// US-09 (TAN-38): Publikasikan / batalkan publikasi produk ke etalase
+const publishingId = ref(null);
+
+function publishProduct(record) {
+    if (!record.product || publishingId.value) return;
+    if (!window.confirm(`Publikasikan ${record.species_name} ke etalase?`)) return;
+    publishingId.value = record.catch_id;
+    router.patch(route('admin.panen.publikasikan', record.catch_id), {}, {
+        preserveScroll: true,
+        onFinish: () => (publishingId.value = null),
+    });
+}
+
+function unpublishProduct(record) {
+    if (!record.product || publishingId.value) return;
+    if (!window.confirm(`Batalkan publikasi ${record.species_name} dari etalase?`)) return;
+    publishingId.value = record.catch_id;
+    router.patch(route('admin.panen.batalkan-publikasi', record.catch_id), {}, {
+        preserveScroll: true,
+        onFinish: () => (publishingId.value = null),
+    });
+}
+
 // Helper: Initials
 function getInitials(name) {
     if (!name) return 'NL';
@@ -743,6 +766,28 @@ function getInitials(name) {
                                             <path stroke-linecap="round" stroke-linejoin="round" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
                                         </svg>
                                         <span>{{ item.is_published ? 'Atur Produk' : 'Jadikan Produk' }}</span>
+                                    </button>
+
+                                    <!-- US-09 (TAN-38): Publikasikan / Batalkan Publikasi -->
+                                    <button
+                                        v-if="item.has_product && !item.is_published"
+                                        type="button"
+                                        :disabled="publishingId === item.catch_id"
+                                        @click="publishProduct(item)"
+                                        class="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-[11px] font-extrabold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-60"
+                                        title="Tayangkan produk ini ke etalase"
+                                    >
+                                        <span>Publikasikan</span>
+                                    </button>
+                                    <button
+                                        v-else-if="item.has_product && item.is_published"
+                                        type="button"
+                                        :disabled="publishingId === item.catch_id"
+                                        @click="unpublishProduct(item)"
+                                        class="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-white px-3 py-1.5 text-[11px] font-extrabold text-red-600 shadow-sm transition hover:bg-red-50 disabled:opacity-60"
+                                        title="Tarik produk dari etalase"
+                                    >
+                                        <span>Batalkan Publikasi</span>
                                     </button>
 
                                     <!-- Edit Button -->
