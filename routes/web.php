@@ -36,8 +36,8 @@ Route::middleware('auth')->group(function () {
 });
 
 // ---- ADMIN ROUTES ----
-Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(function () {
-    Route::get('/dashboard', [AdminDashboardController::class, 'index'])->name('dashboard');
+Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
+    Route::get('/dashboard', [AdminDashboardController::class, 'index'])->name('admin.dashboard');
 
     // Data Panen (US-07: Seleksi Hasil Tangkapan Layak Jual)
     // Nama route 'admin.data-panen.index' dipakai sidebar AdminLayout.
