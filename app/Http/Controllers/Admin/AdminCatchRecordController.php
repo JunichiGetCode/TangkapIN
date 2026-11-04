@@ -166,7 +166,7 @@ class AdminCatchRecordController extends Controller
         $validated = $request->validate([
             'user_id' => 'required|uuid|exists:users,user_id',
             'species_id' => 'required|uuid|exists:fish_species,species_id',
-            'weight_kg' => 'required|numeric|min:0.1|max:100000',
+            'weight_kg' => 'required|numeric|gt:0|max:100000',
             'capture_date' => 'required|date|before_or_equal:today',
         ], [
             'user_id.required' => 'Pilih nelayan yang melakukan panen.',
@@ -175,7 +175,7 @@ class AdminCatchRecordController extends Controller
             'species_id.exists' => 'Spesies ikan yang dipilih tidak valid.',
             'weight_kg.required' => 'Berat hasil panen wajib diisi.',
             'weight_kg.numeric' => 'Berat harus berupa angka.',
-            'weight_kg.min' => 'Berat panen minimal 0,1 Kg.',
+            'weight_kg.gt' => 'Berat hasil panen harus lebih besar dari 0.',
             'weight_kg.max' => 'Berat panen melebihi batas wajar.',
             'capture_date.required' => 'Tanggal penangkapan wajib diisi.',
             'capture_date.before_or_equal' => 'Tanggal penangkapan tidak boleh melampaui hari ini.',
@@ -197,7 +197,7 @@ class AdminCatchRecordController extends Controller
         $validated = $request->validate([
             'user_id' => 'required|uuid|exists:users,user_id',
             'species_id' => 'required|uuid|exists:fish_species,species_id',
-            'weight_kg' => 'required|numeric|min:0.1|max:100000',
+            'weight_kg' => 'required|numeric|gt:0|max:100000',
             'capture_date' => 'required|date|before_or_equal:today',
         ], [
             'user_id.required' => 'Pilih nelayan yang melakukan panen.',
@@ -206,7 +206,7 @@ class AdminCatchRecordController extends Controller
             'species_id.exists' => 'Spesies ikan yang dipilih tidak valid.',
             'weight_kg.required' => 'Berat hasil panen wajib diisi.',
             'weight_kg.numeric' => 'Berat harus berupa angka.',
-            'weight_kg.min' => 'Berat panen minimal 0,1 Kg.',
+            'weight_kg.gt' => 'Berat hasil panen harus lebih besar dari 0.',
             'weight_kg.max' => 'Berat panen melebihi batas wajar.',
             'capture_date.required' => 'Tanggal penangkapan wajib diisi.',
             'capture_date.before_or_equal' => 'Tanggal penangkapan tidak boleh melampaui hari ini.',
@@ -273,5 +273,57 @@ class AdminCatchRecordController extends Controller
 
         return redirect()->back()
             ->with('success', "Hasil tangkapan {$catch->species->name} ({$validated['stock_kg']} Kg) {$statusText}.");
+    }
+
+    /**
+     * US-09 (TAN-38): Mempublikasikan produk ke etalase.
+     * Produk berstatus draf (sudah punya harga & stok) ditayangkan ke etalase.
+     */
+    public function publikasikan(string $id)
+    {
+        $catch = CatchRecord::with(['species', 'product'])->findOrFail($id);
+        $product = $catch->product;
+        $namaIkan = $catch->species->name ?? 'produk';
+
+        if (! $product) {
+            return redirect()->back()
+                ->with('error', 'Hasil tangkapan ini belum dijadikan produk. Atur harga dan stok terlebih dahulu.');
+        }
+
+        if ($product->is_published) {
+            return redirect()->back()
+                ->with('error', "Produk {$namaIkan} sudah tayang di etalase.");
+        }
+
+        // Syarat produk layak tayang: harga & stok valid
+        if ((float) $product->price_per_kg < 500 || (float) $product->stock_kg <= 0) {
+            return redirect()->back()
+                ->with('error', "Produk {$namaIkan} belum bisa dipublikasikan. Lengkapi harga (min. Rp 500/Kg) dan stok terlebih dahulu.");
+        }
+
+        $product->update(['is_published' => true]);
+
+        return redirect()->back()
+            ->with('success', "Produk {$namaIkan} berhasil dipublikasikan ke etalase.");
+    }
+
+    /**
+     * US-09 (TAN-38): Membatalkan publikasi (produk kembali menjadi draf).
+     */
+    public function batalkanPublikasi(string $id)
+    {
+        $catch = CatchRecord::with(['species', 'product'])->findOrFail($id);
+        $product = $catch->product;
+        $namaIkan = $catch->species->name ?? 'produk';
+
+        if (! $product || ! $product->is_published) {
+            return redirect()->back()
+                ->with('error', "Produk {$namaIkan} tidak sedang tayang di etalase.");
+        }
+
+        $product->update(['is_published' => false]);
+
+        return redirect()->back()
+            ->with('success', "Publikasi produk {$namaIkan} dibatalkan. Produk kembali menjadi draf.");
     }
 }

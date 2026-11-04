@@ -3,19 +3,17 @@
 use App\Http\Controllers\Admin\AdminCatchRecordController;
 use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\AdminMasterDataController;
-use App\Http\Controllers\Admin\DataPanenController;
+use App\Http\Controllers\Admin\AdminUserController;
 use App\Http\Controllers\ProfileController;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
 Route::get('/', function () {
-    return Inertia::render('Welcome', [
-        'canLogin' => Route::has('login'),
-        'canRegister' => Route::has('register'),
-        'laravelVersion' => Application::VERSION,
-        'phpVersion' => PHP_VERSION,
-    ]);
+    if (auth()->check()) {
+        return redirect()->route('dashboard');
+    }
+    return redirect()->route('login');
 });
 
 // Dispatch dashboard sesuai 3 role (Admin, Nelayan, Customer)
@@ -42,23 +40,36 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
     Route::get('/dashboard', [AdminDashboardController::class, 'index'])->name('admin.dashboard');
 
     // Data Panen (US-07: Seleksi Hasil Tangkapan Layak Jual)
-    Route::get('/data-panen', [AdminCatchRecordController::class, 'index'])->name('admin.panen.index');
-    Route::post('/data-panen', [AdminCatchRecordController::class, 'store'])->name('admin.panen.store');
-    Route::put('/data-panen/{id}', [AdminCatchRecordController::class, 'update'])->name('admin.panen.update');
-    Route::delete('/data-panen/{id}', [AdminCatchRecordController::class, 'destroy'])->name('admin.panen.destroy');
-    Route::post('/data-panen/{id}/jadikan-produk', [AdminCatchRecordController::class, 'jadikanProduk'])->name('admin.panen.jadikan-produk');
+    // Nama route 'admin.data-panen.index' dipakai sidebar AdminLayout.
+    Route::get('/data-panen', [AdminCatchRecordController::class, 'index'])->name('data-panen.index');
+    Route::post('/data-panen', [AdminCatchRecordController::class, 'store'])->name('data-panen.store');
+    Route::put('/data-panen/{id}', [AdminCatchRecordController::class, 'update'])->name('data-panen.update');
+    Route::delete('/data-panen/{id}', [AdminCatchRecordController::class, 'destroy'])->name('data-panen.destroy');
+    Route::post('/data-panen/{id}/jadikan-produk', [AdminCatchRecordController::class, 'jadikanProduk'])->name('data-panen.jadikan-produk');
 
-    // Route alias untuk kompatibilitas nama route tim
-    Route::get('/data-panen-alt', [DataPanenController::class, 'index'])->name('admin.data-panen.index');
-    Route::post('/data-panen-alt', [DataPanenController::class, 'store'])->name('admin.data-panen.store');
-    Route::put('/data-panen-alt/{id}', [DataPanenController::class, 'update'])->name('admin.data-panen.update');
-    Route::delete('/data-panen-alt/{id}', [DataPanenController::class, 'destroy'])->name('admin.data-panen.destroy');
+    // US-09 (TAN-38): Mempublikasikan produk ke etalase
+    Route::patch('/data-panen/{id}/publikasikan', [AdminCatchRecordController::class, 'publikasikan'])->name('data-panen.publikasikan');
+    Route::patch('/data-panen/{id}/batalkan-publikasi', [AdminCatchRecordController::class, 'batalkanPublikasi'])->name('data-panen.batalkan-publikasi');
 
-    // Master Data — Spesies Ikan (TAN-27)
-    Route::get('/master-data/spesies', [AdminMasterDataController::class, 'spesiesIndex'])->name('admin.master-data.spesies');
-    Route::post('/master-data/spesies', [AdminMasterDataController::class, 'spesiesStore'])->name('admin.master-data.spesies.store');
-    Route::put('/master-data/spesies/{id}', [AdminMasterDataController::class, 'spesiesUpdate'])->name('admin.master-data.spesies.update');
-    Route::delete('/master-data/spesies/{id}', [AdminMasterDataController::class, 'spesiesDestroy'])->name('admin.master-data.spesies.destroy');
+    // Route alias untuk kompatibilitas kode (admin.panen.*)
+    Route::get('/panen', [AdminCatchRecordController::class, 'index'])->name('panen.index');
+    Route::post('/panen', [AdminCatchRecordController::class, 'store'])->name('panen.store');
+    Route::put('/panen/{id}', [AdminCatchRecordController::class, 'update'])->name('panen.update');
+    Route::delete('/panen/{id}', [AdminCatchRecordController::class, 'destroy'])->name('panen.destroy');
+    Route::post('/panen/{id}/jadikan-produk', [AdminCatchRecordController::class, 'jadikanProduk'])->name('panen.jadikan-produk');
+    Route::patch('/panen/{id}/publikasikan', [AdminCatchRecordController::class, 'publikasikan'])->name('panen.publikasikan');
+    Route::patch('/panen/{id}/batalkan-publikasi', [AdminCatchRecordController::class, 'batalkanPublikasi'])->name('panen.batalkan-publikasi');
+
+    // Master Data — Spesies Ikan (Apo - TAN-27)
+    Route::get('/master-data/spesies', [AdminMasterDataController::class, 'spesiesIndex'])->name('master-data.spesies');
+    Route::post('/master-data/spesies', [AdminMasterDataController::class, 'spesiesStore'])->name('master-data.spesies.store');
+    Route::put('/master-data/spesies/{id}', [AdminMasterDataController::class, 'spesiesUpdate'])->name('master-data.spesies.update');
+    Route::delete('/master-data/spesies/{id}', [AdminMasterDataController::class, 'spesiesDestroy'])->name('master-data.spesies.destroy');
+
+    // US-20: Manajemen Pengguna (Menambah akun Nelayan dan Customer)
+    Route::get('/pengguna', [AdminUserController::class, 'index'])->name('pengguna.index');
+    Route::post('/pengguna', [AdminUserController::class, 'store'])->name('pengguna.store');
+    Route::patch('/pengguna/{id}/toggle-status', [AdminUserController::class, 'toggleStatus'])->name('pengguna.toggle-status');
 });
 
 // Shortcut logout via browser GET URL
