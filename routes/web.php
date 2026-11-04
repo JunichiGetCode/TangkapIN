@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\AdminCatchRecordController;
 use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\AdminMasterDataController;
+use App\Http\Controllers\Admin\DataPanenController;
 use App\Http\Controllers\ProfileController;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
@@ -40,13 +41,20 @@ Route::middleware('auth')->group(function () {
 Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
     Route::get('/dashboard', [AdminDashboardController::class, 'index'])->name('admin.dashboard');
 
-    // Data Panen
+    // Data Panen (US-07: Seleksi Hasil Tangkapan Layak Jual)
     Route::get('/data-panen', [AdminCatchRecordController::class, 'index'])->name('admin.panen.index');
     Route::post('/data-panen', [AdminCatchRecordController::class, 'store'])->name('admin.panen.store');
     Route::put('/data-panen/{id}', [AdminCatchRecordController::class, 'update'])->name('admin.panen.update');
     Route::delete('/data-panen/{id}', [AdminCatchRecordController::class, 'destroy'])->name('admin.panen.destroy');
+    Route::post('/data-panen/{id}/jadikan-produk', [AdminCatchRecordController::class, 'jadikanProduk'])->name('admin.panen.jadikan-produk');
 
-    // Master Data — Spesies Ikan
+    // Route alias untuk kompatibilitas nama route tim
+    Route::get('/data-panen-alt', [DataPanenController::class, 'index'])->name('admin.data-panen.index');
+    Route::post('/data-panen-alt', [DataPanenController::class, 'store'])->name('admin.data-panen.store');
+    Route::put('/data-panen-alt/{id}', [DataPanenController::class, 'update'])->name('admin.data-panen.update');
+    Route::delete('/data-panen-alt/{id}', [DataPanenController::class, 'destroy'])->name('admin.data-panen.destroy');
+
+    // Master Data — Spesies Ikan (TAN-27)
     Route::get('/master-data/spesies', [AdminMasterDataController::class, 'spesiesIndex'])->name('admin.master-data.spesies');
     Route::post('/master-data/spesies', [AdminMasterDataController::class, 'spesiesStore'])->name('admin.master-data.spesies.store');
     Route::put('/master-data/spesies/{id}', [AdminMasterDataController::class, 'spesiesUpdate'])->name('admin.master-data.spesies.update');
