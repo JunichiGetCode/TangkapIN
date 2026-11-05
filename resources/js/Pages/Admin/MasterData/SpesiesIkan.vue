@@ -54,12 +54,9 @@ const showModal = ref(false);
 const modalMode = ref('create'); // 'create' | 'edit'
 const editingSpecies = ref(null);
 
-const todayDate = new Date().toISOString().split('T')[0];
-
+// Form hanya memuat nama spesies dan deskripsi (opsional) - US-17
 const form = useForm({
     name: '',
-    weight_kg: '',
-    capture_date: todayDate,
     description: '',
 });
 
@@ -69,8 +66,6 @@ function openCreateModal() {
     form.reset();
     form.clearErrors();
     form.name = '';
-    form.weight_kg = '';
-    form.capture_date = todayDate;
     form.description = '';
     showModal.value = true;
 }
@@ -78,11 +73,9 @@ function openCreateModal() {
 function openEditModal(species) {
     modalMode.value = 'edit';
     editingSpecies.value = species;
-    form.name = species.name;
-    form.weight_kg = species.weight_kg !== null && species.weight_kg !== undefined ? species.weight_kg : '';
-    form.capture_date = species.capture_date || todayDate;
-    form.description = species.description || '';
     form.clearErrors();
+    form.name = species.name;
+    form.description = species.description || '';
     showModal.value = true;
 }
 
@@ -106,7 +99,7 @@ function submitForm() {
     }
 }
 
-// Delete confirmation
+// Delete confirmation - US-19
 const showDeleteModal = ref(false);
 const deletingSpecies = ref(null);
 
@@ -223,11 +216,11 @@ function getInitials(name) {
                     Master Data Spesies Ikan
                 </h1>
                 <p class="mt-1.5 text-[11px] font-normal leading-4 text-[#4A5F62]">
-                    Kelola data spesies ikan, berat hasil tangkapan, dan tanggal penangkapan
+                    Kelola daftar referensi kategori spesies ikan untuk pencatatan hasil tangkapan
                 </p>
             </div>
 
-            <!-- Tambah Spesies Button -->
+            <!-- Tambah Spesies Button (US-17) -->
             <button
                 id="btn-tambah-spesies"
                 type="button"
@@ -257,9 +250,9 @@ function getInitials(name) {
             <!-- Card Header -->
             <div class="flex items-center justify-between px-[21px] py-4" style="min-height: 80px">
                 <div>
-                    <h2 class="text-[13px] font-bold leading-[18px] text-[#14282B]">Daftar Spesies & Tangkapan</h2>
+                    <h2 class="text-[13px] font-bold leading-[18px] text-[#14282B]">Daftar Kategori Spesies Ikan</h2>
                     <p class="text-[10px] font-normal leading-[14px] text-[#4A5F62]">
-                        {{ totalCount }} spesies terdaftar di sistem
+                        {{ totalCount }} kategori spesies terdaftar di sistem
                     </p>
                 </div>
 
@@ -302,24 +295,19 @@ function getInitials(name) {
                                 No
                             </th>
                             <th
-                                class="w-[230px] px-[18px] py-[15px] text-[9px] font-extrabold uppercase tracking-[0.35px] text-[#4A5F62]"
+                                class="w-[260px] px-[18px] py-[15px] text-[9px] font-extrabold uppercase tracking-[0.35px] text-[#4A5F62]"
                             >
                                 Nama Spesies
-                            </th>
-                            <th
-                                class="w-[140px] px-[18px] py-[15px] text-[9px] font-extrabold uppercase tracking-[0.35px] text-[#4A5F62]"
-                            >
-                                Berat Ikan
-                            </th>
-                            <th
-                                class="w-[160px] px-[18px] py-[15px] text-[9px] font-extrabold uppercase tracking-[0.35px] text-[#4A5F62]"
-                            >
-                                Tanggal Tangkapan
                             </th>
                             <th
                                 class="px-[18px] py-[15px] text-[9px] font-extrabold uppercase tracking-[0.35px] text-[#4A5F62]"
                             >
                                 Deskripsi
+                            </th>
+                            <th
+                                class="w-[180px] px-[18px] py-[15px] text-[9px] font-extrabold uppercase tracking-[0.35px] text-[#4A5F62]"
+                            >
+                                Status Penggunaan
                             </th>
                             <th
                                 class="w-[100px] px-[18px] py-[15px] text-[9px] font-extrabold uppercase tracking-[0.35px] text-[#4A5F62]"
@@ -355,39 +343,31 @@ function getInitials(name) {
                                 </div>
                             </td>
 
-                            <!-- Berat Ikan (Kg) -->
-                            <td class="px-[18px] py-4">
-                                <span
-                                    v-if="item.weight_formatted && item.weight_formatted !== '-'"
-                                    class="inline-flex items-center gap-1 text-[11px] font-extrabold text-[#14282B]"
-                                >
-                                    {{ item.weight_formatted }}
-                                </span>
-                                <span v-else class="text-[11px] font-semibold text-[#A7AFAE]">-</span>
-                            </td>
-
-                            <!-- Tanggal Tangkapan -->
-                            <td class="px-[18px] py-4">
-                                <span
-                                    v-if="item.capture_date_formatted && item.capture_date_formatted !== '-'"
-                                    class="inline-flex items-center gap-1.5 rounded-lg bg-[#E4EDED]/70 px-2.5 py-1 text-[10px] font-bold text-[#0F2F33]"
-                                >
-                                    <svg class="h-3 w-3 text-[#0F2F33]/70" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                        <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-                                        <line x1="16" y1="2" x2="16" y2="6" />
-                                        <line x1="8" y1="2" x2="8" y2="6" />
-                                        <line x1="3" y1="10" x2="21" y2="10" />
-                                    </svg>
-                                    {{ item.capture_date_formatted }}
-                                </span>
-                                <span v-else class="text-[11px] font-semibold text-[#A7AFAE]">-</span>
-                            </td>
-
                             <!-- Deskripsi -->
                             <td
-                                class="max-w-[320px] truncate px-[18px] py-4 text-[10px] font-semibold leading-4 text-[#4A5F62]"
+                                class="max-w-[360px] truncate px-[18px] py-4 text-[10px] font-semibold leading-4 text-[#4A5F62]"
                             >
                                 {{ item.description || '-' }}
+                            </td>
+
+                            <!-- Status Penggunaan (Terkait US-19: Apakah masih dipakai data tangkapan) -->
+                            <td class="px-[18px] py-4">
+                                <span
+                                    v-if="item.catch_records_count > 0"
+                                    class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-700"
+                                    title="Kategori ini sedang digunakan pada data tangkapan"
+                                >
+                                    <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+                                    Dipakai ({{ item.catch_records_count }} tangkapan)
+                                </span>
+                                <span
+                                    v-else
+                                    class="inline-flex items-center gap-1.5 rounded-full bg-[#F3F2EE] px-2.5 py-1 text-[10px] font-bold text-[#728284]"
+                                    title="Kategori ini belum dipakai di data tangkapan dan dapat dihapus"
+                                >
+                                    <span class="h-1.5 w-1.5 rounded-full bg-[#A7AFAE]"></span>
+                                    Belum Digunakan
+                                </span>
                             </td>
 
                             <!-- Aksi -->
@@ -419,7 +399,7 @@ function getInitials(name) {
                                         </svg>
                                     </button>
 
-                                    <!-- Delete Button -->
+                                    <!-- Delete Button (US-19) -->
                                     <button
                                         :id="'btn-delete-' + item.species_id"
                                         type="button"
@@ -449,7 +429,7 @@ function getInitials(name) {
                         <!-- Empty state -->
                         <tr v-if="species.length === 0">
                             <td
-                                colspan="6"
+                                colspan="5"
                                 class="px-6 py-16 text-center"
                             >
                                 <div class="flex flex-col items-center gap-3">
@@ -471,7 +451,7 @@ function getInitials(name) {
                                         </svg>
                                     </div>
                                     <p class="text-[12px] font-semibold text-[#738587]">
-                                        {{ filters.search ? 'Tidak ditemukan spesies dengan kata kunci tersebut.' : 'Belum ada data spesies.' }}
+                                        {{ filters.search ? 'Tidak ditemukan spesies dengan kata kunci tersebut.' : 'Belum ada data kategori spesies.' }}
                                     </p>
                                 </div>
                             </td>
@@ -486,13 +466,13 @@ function getInitials(name) {
                 style="min-height: 59px"
             >
                 <span class="text-[10px] font-normal leading-[14px] text-[#4A5F62]">
-                    Menampilkan {{ species.length }} dari {{ totalCount }} spesies
+                    Menampilkan {{ species.length }} dari {{ totalCount }} kategori spesies
                 </span>
             </div>
         </section>
 
         <!-- ============================================== -->
-        <!-- CREATE / EDIT MODAL: SPESIES, BERAT, TANGGAL   -->
+        <!-- CREATE / EDIT MODAL: NAMA & DESKRIPSI (US-17)  -->
         <!-- ============================================== -->
         <Transition
             enter-active-class="transition duration-200 ease-out"
@@ -525,13 +505,13 @@ function getInitials(name) {
                                 <h3
                                     class="text-[18px] font-extrabold tracking-[-0.3px] text-[#14282B]"
                                 >
-                                    {{ modalMode === 'create' ? 'Tambah Spesies Baru' : 'Ubah Data Spesies' }}
+                                    {{ modalMode === 'create' ? 'Tambah Kategori Spesies' : 'Ubah Kategori Spesies' }}
                                 </h3>
                                 <p class="mt-0.5 text-[11px] font-medium text-[#4A5F62]">
                                     {{
                                         modalMode === 'create'
-                                            ? 'Masukkan nama spesies, berat ikan, dan tanggal penangkapan.'
-                                            : 'Perbarui nama spesies, berat ikan, dan tanggal penangkapan.'
+                                            ? 'Masukkan nama dan deskripsi kategori spesies ikan.'
+                                            : 'Perbarui nama dan deskripsi kategori spesies ikan.'
                                     }}
                                 </p>
                             </div>
@@ -553,9 +533,9 @@ function getInitials(name) {
                             </button>
                         </div>
 
-                        <!-- Form -->
+                        <!-- Form (US-17: Nama & Deskripsi Opsional, Tolak duplikat) -->
                         <form @submit.prevent="submitForm" class="space-y-4">
-                            <!-- Input Nama Spesies Manual (Direct Input, No Select) -->
+                            <!-- Input Nama Spesies Manual (Direct Text Input) -->
                             <div>
                                 <label
                                     for="modal-name"
@@ -570,6 +550,7 @@ function getInitials(name) {
                                     placeholder="Contoh: Ikan Kakap Merah"
                                     class="w-full rounded-xl border border-[#E4E0D8] bg-white px-3.5 py-2.5 text-[12px] font-semibold text-[#14282B] placeholder:text-[#14282B]/40 transition focus:border-[#0F2F33] focus:outline-none focus:ring-1 focus:ring-[#0F2F33]"
                                     :class="{ 'border-red-400': form.errors.name }"
+                                    autofocus
                                 />
                                 <p
                                     v-if="form.errors.name"
@@ -579,65 +560,7 @@ function getInitials(name) {
                                 </p>
                             </div>
 
-                            <!-- Grid 2 Kolom: Berat Ikan & Tanggal Tangkapan -->
-                            <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-                                <!-- Berat Ikan (Kg) -->
-                                <div>
-                                    <label
-                                        for="modal-weight"
-                                        class="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.3px] text-[#4A5F62]"
-                                    >
-                                        Berat Ikan (Kg) <span class="text-[#C2410C]">*</span>
-                                    </label>
-                                    <div class="relative">
-                                        <input
-                                            id="modal-weight"
-                                            v-model="form.weight_kg"
-                                            type="number"
-                                            step="0.1"
-                                            min="0.1"
-                                            placeholder="Contoh: 45.5"
-                                            class="w-full rounded-xl border border-[#E4E0D8] bg-white px-3.5 py-2.5 pr-10 text-[12px] font-semibold text-[#14282B] placeholder:text-[#14282B]/40 transition focus:border-[#0F2F33] focus:outline-none focus:ring-1 focus:ring-[#0F2F33]"
-                                            :class="{ 'border-red-400': form.errors.weight_kg }"
-                                        />
-                                        <span class="pointer-events-none absolute inset-y-0 right-3.5 flex items-center text-[11px] font-bold text-[#738587]">
-                                            Kg
-                                        </span>
-                                    </div>
-                                    <p
-                                        v-if="form.errors.weight_kg"
-                                        class="mt-1 text-[10px] font-semibold text-red-600"
-                                    >
-                                        {{ form.errors.weight_kg }}
-                                    </p>
-                                </div>
-
-                                <!-- Tanggal Tangkapan -->
-                                <div>
-                                    <label
-                                        for="modal-date"
-                                        class="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.3px] text-[#4A5F62]"
-                                    >
-                                        Tanggal Tangkapan <span class="text-[#C2410C]">*</span>
-                                    </label>
-                                    <input
-                                        id="modal-date"
-                                        v-model="form.capture_date"
-                                        type="date"
-                                        :max="todayDate"
-                                        class="w-full rounded-xl border border-[#E4E0D8] bg-white px-3.5 py-2.5 text-[12px] font-semibold text-[#14282B] transition focus:border-[#0F2F33] focus:outline-none focus:ring-1 focus:ring-[#0F2F33]"
-                                        :class="{ 'border-red-400': form.errors.capture_date }"
-                                    />
-                                    <p
-                                        v-if="form.errors.capture_date"
-                                        class="mt-1 text-[10px] font-semibold text-red-600"
-                                    >
-                                        {{ form.errors.capture_date }}
-                                    </p>
-                                </div>
-                            </div>
-
-                            <!-- Description Field -->
+                            <!-- Deskripsi (Opsional) -->
                             <div>
                                 <label
                                     for="modal-description"
@@ -648,8 +571,8 @@ function getInitials(name) {
                                 <textarea
                                     id="modal-description"
                                     v-model="form.description"
-                                    rows="2"
-                                    placeholder="Deskripsi singkat tentang spesies atau catatan hasil tangkapan..."
+                                    rows="3"
+                                    placeholder="Deskripsi singkat mengenai karakteristik atau informasi spesies..."
                                     class="w-full resize-none rounded-xl border border-[#E4E0D8] bg-white px-3.5 py-2.5 text-[12px] font-semibold text-[#14282B] placeholder:text-[#14282B]/40 transition focus:border-[#0F2F33] focus:outline-none focus:ring-1 focus:ring-[#0F2F33]"
                                     :class="{ 'border-red-400': form.errors.description }"
                                 ></textarea>
@@ -705,9 +628,9 @@ function getInitials(name) {
             </div>
         </Transition>
 
-        <!-- ======================== -->
-        <!-- DELETE CONFIRM MODAL     -->
-        <!-- ======================== -->
+        <!-- ============================================== -->
+        <!-- DELETE CONFIRM MODAL (US-19 AC 1, 2, 3)        -->
+        <!-- ============================================== -->
         <Transition
             enter-active-class="transition duration-200 ease-out"
             enter-from-class="opacity-0"
@@ -731,7 +654,7 @@ function getInitials(name) {
                     appear
                 >
                     <div
-                        class="w-full max-w-[400px] rounded-[22px] border border-[#E4E0D8] bg-white p-7 shadow-2xl"
+                        class="w-full max-w-[420px] rounded-[22px] border border-[#E4E0D8] bg-white p-7 shadow-2xl"
                     >
                         <!-- Icon -->
                         <div
@@ -755,15 +678,27 @@ function getInitials(name) {
                         <h3
                             class="text-center text-[16px] font-extrabold tracking-[-0.2px] text-[#14282B]"
                         >
-                            Hapus Spesies?
+                            Hapus Kategori Spesies?
                         </h3>
                         <p
                             class="mt-1.5 text-center text-[11px] font-normal leading-[17px] text-[#4A5F62]"
                         >
-                            Anda yakin ingin menghapus
+                            Anda yakin ingin menghapus kategori spesies
                             <strong class="font-bold text-[#14282B]">{{ deletingSpecies?.name }}</strong>?
-                            Tindakan ini tidak dapat dibatalkan.
                         </p>
+
+                        <!-- Peringatan jika kategori sedang dipakai di data tangkapan (US-19 AC 3) -->
+                        <div
+                            v-if="deletingSpecies?.catch_records_count > 0"
+                            class="mt-4 flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-left text-[11px] font-medium text-amber-800"
+                        >
+                            <svg class="h-4 w-4 shrink-0 text-amber-600 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                            </svg>
+                            <span>
+                                <strong>Perhatian:</strong> Kategori ini masih digunakan oleh <strong>{{ deletingSpecies.catch_records_count }} data tangkapan</strong>. Sesuai ketentuan sistem, penghapusan akan ditolak.
+                            </span>
+                        </div>
 
                         <!-- Buttons -->
                         <div class="mt-6 flex items-center justify-center gap-3">
