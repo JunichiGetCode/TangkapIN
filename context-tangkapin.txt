@@ -1,0 +1,1244 @@
+
+===== .\routes\web.php =====
+<?php
+
+use App\Http\Controllers\Admin\AdminCatchRecordController;
+use App\Http\Controllers\Admin\AdminDashboardController;
+use App\Http\Controllers\Admin\AdminMasterDataController;
+use App\Http\Controllers\Admin\AdminUserController;
+use App\Http\Controllers\Nelayan\NelayanPendapatanController;
+use App\Http\Controllers\ProfileController;
+use Illuminate\Foundation\Application;
+use Illuminate\Support\Facades\Route;
+use Inertia\Inertia;
+
+Route::get('/', function () {
+    if (auth()->check()) {
+        return redirect()->route('dashboard');
+    }
+    return redirect()->route('login');
+});
+
+// Dispatch dashboard sesuai 3 role (Admin, Nelayan, Customer)
+Route::get('/dashboard', function () {
+    $role = auth()->user()?->role;
+
+    return match ($role) {
+        'admin' => redirect()->route('admin.dashboard'),
+        // Menu Nelayan & Customer disiapkan untuk integrasi pengerjaan teman tim
+        'nelayan' => Inertia::render('Dashboard', ['role' => 'nelayan']),
+        'customer' => redirect('/'),
+        default => Inertia::render('Dashboard'),
+    };
+})->middleware(['auth', 'verified'])->name('dashboard');
+
+Route::middleware('auth')->group(function () {
+    Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
+    Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+});
+
+// ---- NELAYAN ROUTES ----
+// US-25 (TAN-61): Melihat rincian pendapatan nelayan
+Route::middleware(['auth'])->prefix('nelayan')->group(function () {
+    Route::get('/pendapatan', [NelayanPendapatanController::class, 'index'])->name('nelayan.pendapatan.index');
+});
+
+// ---- ADMIN ROUTES ----
+Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
+    Route::get('/dashboard', [AdminDashboardController::class, 'index'])->name('admin.dashboard');
+
+    // Data Panen (US-07: Seleksi Hasil Tangkapan Layak Jual)
+    Route::get('/data-panen', [AdminCatchRecordController::class, 'index'])->name('data-panen.index');
+    Route::post('/data-panen', [AdminCatchRecordController::class, 'store'])->name('data-panen.store');
+    Route::put('/data-panen/{id}', [AdminCatchRecordController::class, 'update'])->name('data-panen.update');
+    Route::delete('/data-panen/{id}', [AdminCatchRecordController::class, 'destroy'])->name('data-panen.destroy');
+    Route::post('/data-panen/{id}/jadikan-produk', [AdminCatchRecordController::class, 'jadikanProduk'])->name('data-panen.jadikan-produk');
+
+    // US-09 (TAN-38): Mempublikasikan produk ke etalase
+    Route::patch('/data-panen/{id}/publikasikan', [AdminCatchRecordController::class, 'publikasikan'])->name('data-panen.publikasikan');
+    Route::patch('/data-panen/{id}/batalkan-publikasi', [AdminCatchRecordController::class, 'batalkanPublikasi'])->name('data-panen.batalkan-publikasi');
+
+    // Alias panen.*
+    Route::get('/panen', [AdminCatchRecordController::class, 'index'])->name('panen.index');
+    Route::post('/panen', [AdminCatchRecordController::class, 'store'])->name('panen.store');
+    Route::put('/panen/{id}', [AdminCatchRecordController::class, 'update'])->name('panen.update');
+    Route::delete('/panen/{id}', [AdminCatchRecordController::class, 'destroy'])->name('panen.destroy');
+    Route::post('/panen/{id}/jadikan-produk', [AdminCatchRecordController::class, 'jadikanProduk'])->name('panen.jadikan-produk');
+    Route::patch('/panen/{id}/publikasikan', [AdminCatchRecordController::class, 'publikasikan'])->name('panen.publikasikan');
+    Route::patch('/panen/{id}/batalkan-publikasi', [AdminCatchRecordController::class, 'batalkanPublikasi'])->name('panen.batalkan-publikasi');
+
+    // Nama route versi development (admin.panen.*), URL dibedakan agar tidak bentrok
+    Route::get('/data-panen-dev', [AdminCatchRecordController::class, 'index'])->name('admin.panen.index');
+    Route::post('/data-panen-dev', [AdminCatchRecordController::class, 'store'])->name('admin.panen.store');
+    Route::put('/data-panen-dev/{id}', [AdminCatchRecordController::class, 'update'])->name('admin.panen.update');
+    Route::delete('/data-panen-dev/{id}', [AdminCatchRecordController::class, 'destroy'])->name('admin.panen.destroy');
+    Route::post('/data-panen-dev/{id}/jadikan-produk', [AdminCatchRecordController::class, 'jadikanProduk'])->name('admin.panen.jadikan-produk');
+    Route::patch('/data-panen-dev/{id}/publikasikan', [AdminCatchRecordController::class, 'publikasikan'])->name('admin.panen.publikasikan');
+    Route::patch('/data-panen-dev/{id}/batalkan-publikasi', [AdminCatchRecordController::class, 'batalkanPublikasi'])->name('admin.panen.batalkan-publikasi');
+
+    // Master Data - Spesies Ikan (Apo - TAN-27, US-17, US-19)
+    Route::get('/master-data/spesies', [AdminMasterDataController::class, 'spesiesIndex'])->name('admin.master-data.spesies');
+    Route::post('/master-data/spesies', [AdminMasterDataController::class, 'spesiesStore'])->name('admin.master-data.spesies.store');
+    Route::put('/master-data/spesies/{id}', [AdminMasterDataController::class, 'spesiesUpdate'])->name('admin.master-data.spesies.update');
+    Route::delete('/master-data/spesies/{id}', [AdminMasterDataController::class, 'spesiesDestroy'])->name('admin.master-data.spesies.destroy');
+
+    // Alias master-data.spesies
+    Route::get('/master-data/spesies-alt', [AdminMasterDataController::class, 'spesiesIndex'])->name('master-data.spesies');
+
+    // US-20: Manajemen Pengguna (Menambah akun Nelayan dan Customer)
+    Route::get('/pengguna', [AdminUserController::class, 'index'])->name('admin.pengguna.index');
+    Route::post('/pengguna', [AdminUserController::class, 'store'])->name('admin.pengguna.store');
+    Route::patch('/pengguna/{id}/toggle-status', [AdminUserController::class, 'toggleStatus'])->name('admin.pengguna.toggle-status');
+
+    // Alias pengguna.*
+    Route::get('/pengguna-alt', [AdminUserController::class, 'index'])->name('pengguna.index');
+    Route::post('/pengguna-alt', [AdminUserController::class, 'store'])->name('pengguna.store');
+    Route::patch('/pengguna-alt/{id}/toggle-status', [AdminUserController::class, 'toggleStatus'])->name('pengguna.toggle-status');
+});
+
+// Shortcut logout via browser GET URL
+Route::get('/logout', function (\Illuminate\Http\Request $request) {
+    \Illuminate\Support\Facades\Auth::guard('web')->logout();
+    $request->session()->invalidate();
+    $request->session()->regenerateToken();
+    return redirect()->route('login');
+})->name('logout.get');
+
+require __DIR__.'/auth.php';
+
+===== .\composer.json =====
+{
+    "$schema": "https://getcomposer.org/schema.json",
+    "name": "laravel/laravel",
+    "type": "project",
+    "description": "The skeleton application for the Laravel framework.",
+    "keywords": ["laravel", "framework"],
+    "license": "MIT",
+    "require": {
+        "php": "^8.3",
+        "inertiajs/inertia-laravel": "^2.0",
+        "laravel/framework": "^13.17",
+        "laravel/sanctum": "^4.0",
+        "laravel/tinker": "^3.0",
+        "tightenco/ziggy": "^2.0"
+    },
+    "require-dev": {
+        "fakerphp/faker": "^1.23",
+        "laravel/breeze": "^2.4",
+        "laravel/pail": "^1.2.5",
+        "laravel/pao": "^1.0.6",
+        "laravel/pint": "^1.27",
+        "mockery/mockery": "^1.6",
+        "nunomaduro/collision": "^8.6",
+        "phpunit/phpunit": "^12.5.12"
+    },
+    "autoload": {
+        "psr-4": {
+            "App\\": "app/",
+            "Database\\Factories\\": "database/factories/",
+            "Database\\Seeders\\": "database/seeders/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "setup": [
+            "composer install",
+            "@php -r \"file_exists('.env') || copy('.env.example', '.env');\"",
+            "@php artisan key:generate",
+            "@php artisan migrate --force",
+            "npm install --ignore-scripts",
+            "npm run build"
+        ],
+        "dev": [
+            "Composer\\Config::disableProcessTimeout",
+            "@php artisan dev"
+        ],
+        "test": [
+            "@php artisan config:clear --ansi @no_additional_args",
+            "@php artisan test"
+        ],
+        "post-autoload-dump": [
+            "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",
+            "@php artisan package:discover --ansi"
+        ],
+        "post-update-cmd": [
+            "@php artisan vendor:publish --tag=laravel-assets --ansi --force"
+        ],
+        "post-root-package-install": [
+            "@php -r \"file_exists('.env') || copy('.env.example', '.env');\""
+        ],
+        "post-create-project-cmd": [
+            "@php artisan key:generate --ansi",
+            "@php -r \"file_exists('database/database.sqlite') || touch('database/database.sqlite');\"",
+            "@php artisan migrate --graceful --ansi"
+        ],
+        "pre-package-uninstall": [
+            "Illuminate\\Foundation\\ComposerScripts::prePackageUninstall"
+        ]
+    },
+    "extra": {
+        "laravel": {
+            "dont-discover": []
+        }
+    },
+    "config": {
+        "optimize-autoloader": true,
+        "preferred-install": "dist",
+        "sort-packages": true,
+        "allow-plugins": {
+            "pestphp/pest-plugin": true,
+            "php-http/discovery": true
+        }
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}
+
+
+===== .\app\Models\CatchRecord.php =====
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+
+class CatchRecord extends Model
+{
+    use HasFactory, HasUuids;
+
+    protected $table = 'catch_records';
+    protected $primaryKey = 'catch_id';
+    public $incrementing = false;
+    protected $keyType = 'string';
+
+    protected $fillable = [
+        'user_id',
+        'species_id',
+        'weight_kg',
+        'capture_date',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'weight_kg' => 'decimal:2',
+            'capture_date' => 'date',
+        ];
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'user_id', 'user_id');
+    }
+
+    public function species(): BelongsTo
+    {
+        return $this->belongsTo(FishSpecies::class, 'species_id', 'species_id');
+    }
+
+    public function product(): HasOne
+    {
+        return $this->hasOne(Product::class, 'catch_id', 'catch_id');
+    }
+}
+
+
+===== .\app\Models\FishSpecies.php =====
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class FishSpecies extends Model
+{
+    use HasFactory, HasUuids;
+
+    protected $table = 'fish_species';
+    protected $primaryKey = 'species_id';
+    public $incrementing = false;
+    protected $keyType = 'string';
+
+    protected $fillable = [
+        'name',
+        'description',
+        'weight_kg',
+        'capture_date',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'weight_kg' => 'decimal:2',
+            'capture_date' => 'date',
+        ];
+    }
+
+    public function catchRecords(): HasMany
+    {
+        return $this->hasMany(CatchRecord::class, 'species_id', 'species_id');
+    }
+}
+
+
+===== .\app\Models\Order.php =====
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+
+class Order extends Model
+{
+    use HasFactory, HasUuids;
+
+    protected $table = 'orders';
+    protected $primaryKey = 'order_id';
+    public $incrementing = false;
+    protected $keyType = 'string';
+
+    protected $fillable = [
+        'customer_id',
+        'total_amount',
+        'shipping_address',
+        'status',
+        'snap_token',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'total_amount' => 'decimal:2',
+        ];
+    }
+
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'customer_id', 'user_id');
+    }
+
+    public function items(): HasMany
+    {
+        return $this->hasMany(OrderItem::class, 'order_id', 'order_id');
+    }
+
+    public function payment(): HasOne
+    {
+        return $this->hasOne(Payment::class, 'order_id', 'order_id');
+    }
+}
+
+
+===== .\app\Models\OrderItem.php =====
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+class OrderItem extends Model
+{
+    use HasFactory, HasUuids;
+
+    protected $table = 'order_items';
+    protected $primaryKey = 'order_item_id';
+    public $incrementing = false;
+    protected $keyType = 'string';
+
+    protected $fillable = [
+        'order_id',
+        'product_id',
+        'quantity_kg',
+        'subtotal',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'quantity_kg' => 'decimal:2',
+            'subtotal' => 'decimal:2',
+        ];
+    }
+
+    public function order(): BelongsTo
+    {
+        return $this->belongsTo(Order::class, 'order_id', 'order_id');
+    }
+
+    public function product(): BelongsTo
+    {
+        return $this->belongsTo(Product::class, 'product_id', 'product_id');
+    }
+}
+
+
+===== .\app\Models\Payment.php =====
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+class Payment extends Model
+{
+    use HasFactory, HasUuids;
+
+    protected $table = 'payments';
+    protected $primaryKey = 'payment_id';
+    public $incrementing = false;
+    protected $keyType = 'string';
+
+    protected $fillable = [
+        'order_id',
+        'payment_type',
+        'status',
+        'payload',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'payload' => 'array',
+        ];
+    }
+
+    public function order(): BelongsTo
+    {
+        return $this->belongsTo(Order::class, 'order_id', 'order_id');
+    }
+}
+
+
+===== .\app\Models\Product.php =====
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class Product extends Model
+{
+    use HasFactory, HasUuids;
+
+    protected $table = 'products';
+    protected $primaryKey = 'product_id';
+    public $incrementing = false;
+    protected $keyType = 'string';
+
+    protected $fillable = [
+        'catch_id',
+        'price_per_kg',
+        'stock_kg',
+        'is_published',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'price_per_kg' => 'decimal:2',
+            'stock_kg' => 'decimal:2',
+            'is_published' => 'boolean',
+        ];
+    }
+
+    /**
+     * US-09: hanya produk yang tayang di etalase.
+     */
+    public function scopePublished($query)
+    {
+        return $query->where('is_published', true);
+    }
+
+    public function catchRecord(): BelongsTo
+    {
+        return $this->belongsTo(CatchRecord::class, 'catch_id', 'catch_id');
+    }
+
+    public function orderItems(): HasMany
+    {
+        return $this->hasMany(OrderItem::class, 'product_id', 'product_id');
+    }
+}
+
+
+===== .\app\Models\User.php =====
+<?php
+
+namespace App\Models;
+
+// use Illuminate\Contracts\Auth\MustVerifyEmail;
+use Database\Factories\UserFactory;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Notifications\Notifiable;
+
+class User extends Authenticatable
+{
+    /** @use HasFactory<UserFactory> */
+    use HasFactory, Notifiable, HasUuids;
+
+    protected $primaryKey = 'user_id';
+    public $incrementing = false;
+    protected $keyType = 'string';
+
+    /**
+     * The attributes that are mass assignable.
+     *
+     * @var list<string>
+     */
+    protected $fillable = [
+        'name',
+        'email',
+        'password',
+        'role',
+        'status',
+    ];
+
+    /**
+     * The attributes that should be hidden for serialization.
+     *
+     * @var list<string>
+     */
+    protected $hidden = [
+        'password',
+        'remember_token',
+    ];
+
+    /**
+     * Get the attributes that should be cast.
+     *
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'email_verified_at' => 'datetime',
+            'password' => 'hashed',
+        ];
+    }
+}
+
+
+===== .\app\Http\Controllers\Nelayan\NelayanPendapatanController.php =====
+<?php
+
+namespace App\Http\Controllers\Nelayan;
+
+use App\Http\Controllers\Controller;
+use App\Models\OrderItem;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+
+class NelayanPendapatanController extends Controller
+{
+    /**
+     * Status pesanan yang dihitung sebagai pendapatan (US-25: pesanan lunas).
+     */
+    private const STATUS_TERJUAL = ['lunas'];
+
+    public function index(Request $request)
+    {
+        $user = $request->user();
+        abort_unless($user->role === 'nelayan', 403);
+
+        $validated = $request->validate([
+            'start_date' => ['nullable', 'date'],
+            'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
+        ]);
+
+        $start = $validated['start_date'] ?? null;
+        $end = $validated['end_date'] ?? null;
+
+        $query = OrderItem::query()
+            ->whereHas('product.catchRecord', fn ($q) => $q->where('user_id', $user->user_id))
+            ->whereHas('order', function ($q) use ($start, $end) {
+                $q->whereIn('status', self::STATUS_TERJUAL)
+                    ->when($start, fn ($q) => $q->whereDate('created_at', '>=', $start))
+                    ->when($end, fn ($q) => $q->whereDate('created_at', '<=', $end));
+            });
+
+        $totalPendapatan = (clone $query)->sum('subtotal');
+
+        $items = $query
+            ->with([
+                'order:order_id,created_at',
+                'product:product_id,catch_id,price_per_kg',
+                'product.catchRecord:catch_id,species_id,capture_date',
+                'product.catchRecord.species:species_id,name',
+            ])
+            ->get()
+            ->sortByDesc(fn ($item) => $item->order->created_at)
+            ->values()
+            ->map(fn ($item) => [
+                'id' => $item->order_item_id,
+                'tanggal_pesanan' => $item->order->created_at->toDateString(),
+                'tanggal_tangkap' => $item->product->catchRecord->capture_date?->toDateString(),
+                'spesies' => $item->product->catchRecord->species->name ?? '-',
+                'quantity_kg' => $item->quantity_kg,
+                'harga_per_kg' => $item->product->price_per_kg,
+                'subtotal' => $item->subtotal,
+            ]);
+
+        return Inertia::render('Nelayan/Pendapatan/Index', [
+            'items' => $items,
+            'totalPendapatan' => (float) $totalPendapatan,
+            'filters' => ['start_date' => $start, 'end_date' => $end],
+        ]);
+    }
+}
+
+===== .\app\Http\Middleware\EnsureUserIsAdmin.php =====
+<?php
+
+namespace App\Http\Middleware;
+
+use Closure;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
+
+class EnsureUserIsAdmin
+{
+    /**
+     * Handle an incoming request.
+     */
+    public function handle(Request $request, Closure $next): Response
+    {
+        if ($request->user() && $request->user()->role === 'admin') {
+            return $next($request);
+        }
+
+        abort(403, 'Akses ditolak. Halaman ini khusus Admin.');
+    }
+}
+
+
+===== .\app\Http\Middleware\HandleInertiaRequests.php =====
+<?php
+
+namespace App\Http\Middleware;
+
+use Illuminate\Http\Request;
+use Inertia\Middleware;
+
+class HandleInertiaRequests extends Middleware
+{
+    /**
+     * The root template that is loaded on the first page visit.
+     *
+     * @var string
+     */
+    protected $rootView = 'app';
+
+    /**
+     * Determine the current asset version.
+     */
+    public function version(Request $request): ?string
+    {
+        return parent::version($request);
+    }
+
+    /**
+     * Define the props that are shared by default.
+     *
+     * @return array<string, mixed>
+     */
+    public function share(Request $request): array
+    {
+        return [
+            ...parent::share($request),
+            'auth' => [
+                'user' => $request->user(),
+            ],
+            'flash' => [
+                'success' => fn () => $request->session()->get('success'),
+                'error' => fn () => $request->session()->get('error'),
+            ],
+        ];
+    }
+}
+
+
+===== .\database\migrations\0001_01_01_000000_create_users_table.php =====
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    /**
+     * Run the migrations.
+     */
+    public function up(): void
+    {
+        Schema::create('users', function (Blueprint $table) {
+            $table->uuid('user_id')->primary();
+            $table->string('name', 255);
+            $table->string('email', 255)->unique();
+            $table->timestamp('email_verified_at')->nullable();
+            $table->string('password', 255);
+            $table->enum('role', ['admin', 'nelayan', 'customer'])->default('customer');
+            $table->enum('status', ['active', 'blocked'])->default('active');
+            $table->rememberToken();
+            $table->timestamps();
+        });
+
+        Schema::create('password_reset_tokens', function (Blueprint $table) {
+            $table->string('email')->primary();
+            $table->string('token');
+            $table->timestamp('created_at')->nullable();
+        });
+
+        Schema::create('sessions', function (Blueprint $table) {
+            $table->string('id')->primary();
+            $table->foreignUuid('user_id')->nullable()->index();
+            $table->string('ip_address', 45)->nullable();
+            $table->text('user_agent')->nullable();
+            $table->longText('payload');
+            $table->integer('last_activity')->index();
+        });
+    }
+
+    /**
+     * Reverse the migrations.
+     */
+    public function down(): void
+    {
+        Schema::dropIfExists('users');
+        Schema::dropIfExists('password_reset_tokens');
+        Schema::dropIfExists('sessions');
+    }
+};
+
+
+===== .\database\migrations\0001_01_01_000001_create_cache_table.php =====
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    /**
+     * Run the migrations.
+     */
+    public function up(): void
+    {
+        Schema::create('cache', function (Blueprint $table) {
+            $table->string('key')->primary();
+            $table->mediumText('value');
+            $table->bigInteger('expiration')->index();
+        });
+
+        Schema::create('cache_locks', function (Blueprint $table) {
+            $table->string('key')->primary();
+            $table->string('owner');
+            $table->bigInteger('expiration')->index();
+        });
+    }
+
+    /**
+     * Reverse the migrations.
+     */
+    public function down(): void
+    {
+        Schema::dropIfExists('cache');
+        Schema::dropIfExists('cache_locks');
+    }
+};
+
+
+===== .\database\migrations\0001_01_01_000002_create_jobs_table.php =====
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    /**
+     * Run the migrations.
+     */
+    public function up(): void
+    {
+        Schema::create('jobs', function (Blueprint $table) {
+            $table->id();
+            $table->string('queue')->index();
+            $table->longText('payload');
+            $table->unsignedSmallInteger('attempts');
+            $table->unsignedInteger('reserved_at')->nullable();
+            $table->unsignedInteger('available_at');
+            $table->unsignedInteger('created_at');
+        });
+
+        Schema::create('job_batches', function (Blueprint $table) {
+            $table->string('id')->primary();
+            $table->string('name');
+            $table->integer('total_jobs');
+            $table->integer('pending_jobs');
+            $table->integer('failed_jobs');
+            $table->longText('failed_job_ids');
+            $table->mediumText('options')->nullable();
+            $table->integer('cancelled_at')->nullable();
+            $table->integer('created_at');
+            $table->integer('finished_at')->nullable();
+        });
+
+        Schema::create('failed_jobs', function (Blueprint $table) {
+            $table->id();
+            $table->string('uuid')->unique();
+            $table->string('connection');
+            $table->string('queue');
+            $table->longText('payload');
+            $table->longText('exception');
+            $table->timestamp('failed_at')->useCurrent();
+
+            $table->index(['connection', 'queue', 'failed_at']);
+        });
+    }
+
+    /**
+     * Reverse the migrations.
+     */
+    public function down(): void
+    {
+        Schema::dropIfExists('jobs');
+        Schema::dropIfExists('job_batches');
+        Schema::dropIfExists('failed_jobs');
+    }
+};
+
+
+===== .\database\migrations\2026_10_29_000001_create_fish_species_table.php =====
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('fish_species', function (Blueprint $table) {
+            $table->uuid('species_id')->primary();
+            $table->string('name', 100);
+            $table->text('description')->nullable();
+            $table->timestamps();
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('fish_species');
+    }
+};
+
+
+===== .\database\migrations\2026_10_29_000002_create_catch_records_table.php =====
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('catch_records', function (Blueprint $table) {
+            $table->uuid('catch_id')->primary();
+            $table->foreignUuid('user_id')->constrained('users', 'user_id')->cascadeOnDelete();
+            $table->foreignUuid('species_id')->constrained('fish_species', 'species_id')->cascadeOnDelete();
+            $table->decimal('weight_kg', 8, 2);
+            $table->date('capture_date');
+            $table->timestamps();
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('catch_records');
+    }
+};
+
+
+===== .\database\migrations\2026_10_29_000003_create_products_table.php =====
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('products', function (Blueprint $table) {
+            $table->uuid('product_id')->primary();
+            $table->foreignUuid('catch_id')->constrained('catch_records', 'catch_id')->cascadeOnDelete();
+            $table->decimal('price_per_kg', 15, 2);
+            $table->decimal('stock_kg', 8, 2);
+            $table->boolean('is_published')->default(false);
+            $table->timestamps();
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('products');
+    }
+};
+
+
+===== .\database\migrations\2026_10_29_000004_create_orders_table.php =====
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('orders', function (Blueprint $table) {
+            $table->uuid('order_id')->primary();
+            $table->foreignUuid('customer_id')->constrained('users', 'user_id')->cascadeOnDelete();
+            $table->decimal('total_amount', 15, 2);
+            $table->text('shipping_address');
+            $table->enum('status', ['menunggu_pembayaran', 'lunas', 'dikirim', 'batal'])->default('menunggu_pembayaran');
+            $table->string('snap_token', 255)->nullable();
+            $table->timestamps();
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('orders');
+    }
+};
+
+
+===== .\database\migrations\2026_10_29_000005_create_order_items_table.php =====
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('order_items', function (Blueprint $table) {
+            $table->uuid('order_item_id')->primary();
+            $table->foreignUuid('order_id')->constrained('orders', 'order_id')->cascadeOnDelete();
+            $table->foreignUuid('product_id')->constrained('products', 'product_id')->cascadeOnDelete();
+            $table->decimal('quantity_kg', 8, 2);
+            $table->decimal('subtotal', 15, 2);
+            $table->timestamps();
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('order_items');
+    }
+};
+
+
+===== .\database\migrations\2026_10_29_000006_create_payments_table.php =====
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('payments', function (Blueprint $table) {
+            $table->uuid('payment_id')->primary();
+            $table->foreignUuid('order_id')->constrained('orders', 'order_id')->cascadeOnDelete();
+            $table->string('payment_type', 50)->nullable();
+            $table->string('status', 50);
+            $table->json('payload')->nullable();
+            $table->timestamps();
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('payments');
+    }
+};
+
+
+===== .\database\migrations\2026_11_01_000001_add_weight_and_date_to_fish_species_table.php =====
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::table('fish_species', function (Blueprint $table) {
+            $table->decimal('weight_kg', 8, 2)->nullable()->after('description');
+            $table->date('capture_date')->nullable()->after('weight_kg');
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::table('fish_species', function (Blueprint $table) {
+            $table->dropColumn(['weight_kg', 'capture_date']);
+        });
+    }
+};
+
+
+
+===== .\database\seeders\DatabaseSeeder.php =====
+<?php
+
+namespace Database\Seeders;
+
+use App\Models\CatchRecord;
+use App\Models\FishSpecies;
+use App\Models\Product;
+use App\Models\User;
+use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Hash;
+
+class DatabaseSeeder extends Seeder
+{
+    /**
+     * Seed the application's database.
+     */
+    public function run(): void
+    {
+        // 1. Akun Pengguna (Admin, Nelayan, Customer)
+        $admin = User::firstOrCreate(
+            ['email' => 'admin@tangkapin.id'],
+            [
+                'name' => 'Admin TangkapIN',
+                'password' => Hash::make('password'),
+                'role' => 'admin',
+                'status' => 'active',
+            ]
+        );
+
+        $nelayan = User::firstOrCreate(
+            ['email' => 'nelayan@tangkapin.id'],
+            [
+                'name' => 'Pak Joko (Nelayan)',
+                'password' => Hash::make('password'),
+                'role' => 'nelayan',
+                'status' => 'active',
+            ]
+        );
+
+        // Akun Nelayan & Customer (sesuai Mockup Manajemen Pengguna & Data Panen)
+        $nelayanList = [
+            ['name' => 'Abdul Karim',    'email' => 'abdul.karim@tangkapin.id', 'status' => 'active'],
+            ['name' => 'Rahmat Hidayat', 'email' => 'rahmat.hidayat@tangkapin.id', 'status' => 'active'],
+            ['name' => 'Junaidi',        'email' => 'junaidi@tangkapin.id', 'status' => 'blocked'],
+            ['name' => 'Hasan Basri',    'email' => 'hasan.basri@tangkapin.id', 'status' => 'active'],
+            ['name' => 'M. Yusuf',       'email' => 'myusuf@tangkapin.id', 'status' => 'active'],
+            ['name' => 'Supriadi',       'email' => 'supriadi@tangkapin.id', 'status' => 'active'],
+            ['name' => 'Ahmad Fauzi',    'email' => 'ahmadfauzi@tangkapin.id', 'status' => 'active'],
+            ['name' => 'Irwan Saputra',  'email' => 'irwan@tangkapin.id', 'status' => 'active'],
+        ];
+
+        $nelayanUsers = [];
+        foreach ($nelayanList as $n) {
+            $nelayanUsers[] = User::firstOrCreate(
+                ['email' => $n['email']],
+                [
+                    'name'     => $n['name'],
+                    'password' => Hash::make('password'),
+                    'role'     => 'nelayan',
+                    'status'   => $n['status'],
+                ]
+            );
+        }
+
+        $customerList = [
+            ['name' => 'Rani Prameswari', 'email' => 'rani.prameswari@email.com', 'status' => 'active'],
+            ['name' => 'Bima Santoso',    'email' => 'bima.santoso@email.com',    'status' => 'active'],
+            ['name' => 'Sari Wulandari',  'email' => 'sari.wulandari@email.com',  'status' => 'blocked'],
+            ['name' => 'Dapur Bahari',    'email' => 'admin@dapurbahari.id',      'status' => 'active'],
+        ];
+
+        foreach ($customerList as $c) {
+            User::firstOrCreate(
+                ['email' => $c['email']],
+                [
+                    'name'     => $c['name'],
+                    'password' => Hash::make('password'),
+                    'role'     => 'customer',
+                    'status'   => $c['status'],
+                ]
+            );
+        }
+
+        $customer = User::firstOrCreate(
+            ['email' => 'customer@tangkapin.id'],
+            [
+                'name' => 'Budi Santoso (Customer)',
+                'password' => Hash::make('password'),
+                'role' => 'customer',
+                'status' => 'active',
+            ]
+        );
+
+        // 2. Master Data Spesies Ikan
+        $tuna = FishSpecies::firstOrCreate(
+            ['name' => 'Ikan Tuna Sirip Kuning'],
+            ['description' => 'Ikan pelagis berukuran besar dengan daging berkualitas tinggi, cocok untuk sashimi dan ekspor.']
+        );
+
+        $tongkol = FishSpecies::firstOrCreate(
+            ['name' => 'Ikan Tongkol'],
+            ['description' => 'Ikan konsumsi populer dengan tekstur daging padat dan bernutrisi tinggi.']
+        );
+
+        $cakalang = FishSpecies::firstOrCreate(
+            ['name' => 'Ikan Cakalang'],
+            ['description' => 'Bahan baku utama ikan asap dan olahan laut khas nusantara.']
+        );
+
+        $kakap = FishSpecies::firstOrCreate(
+            ['name' => 'Ikan Kakap Merah'],
+            ['description' => 'Ikan karang dengan rasa gurih lembut, komoditas favorit restoran hidangan laut.']
+        );
+
+        $kembung = FishSpecies::firstOrCreate(
+            ['name' => 'Ikan Kembung'],
+            ['description' => 'Ikan air laut kaya omega-3 yang terjangkau dan digemari masyarakat luas.']
+        );
+
+        $udang = FishSpecies::firstOrCreate(
+            ['name' => 'Udang Windu'],
+            ['description' => 'Udang laut berukuran besar dengan rasa manis, komoditas ekspor unggulan.']
+        );
+
+        $rajungan = FishSpecies::firstOrCreate(
+            ['name' => 'Rajungan'],
+            ['description' => 'Kepiting laut dengan daging lembut dan gurih, banyak diolah menjadi produk kaleng.']
+        );
+
+        $cumi = FishSpecies::firstOrCreate(
+            ['name' => 'Cumi Segar'],
+            ['description' => 'Cumi laut segar yang kaya protein, bisa diolah menjadi berbagai masakan.']
+        );
+
+        $kerapu = FishSpecies::firstOrCreate(
+            ['name' => 'Kerapu Macan'],
+            ['description' => 'Ikan karang premium dengan nilai ekonomi tinggi dan permintaan ekspor besar.']
+        );
+
+        $lobster = FishSpecies::firstOrCreate(
+            ['name' => 'Lobster Pasir'],
+            ['description' => 'Lobster laut yang diminati pasar Asia, bernilai jual sangat tinggi.']
+        );
+
+        // 3. Contoh Data Tangkapan Awal (Catch Records)
+        $catch1 = CatchRecord::create([
+            'user_id'      => $nelayan->user_id,
+            'species_id'   => $tuna->species_id,
+            'weight_kg'    => 75.50,
+            'capture_date' => now()->subDays(1)->toDateString(),
+        ]);
+
+        $catch2 = CatchRecord::create([
+            'user_id'      => $nelayan->user_id,
+            'species_id'   => $kakap->species_id,
+            'weight_kg'    => 40.00,
+            'capture_date' => now()->toDateString(),
+        ]);
+
+        // Catch records tambahan untuk pengujian halaman Data Panen
+        $allNelayan = array_merge([$nelayan], $nelayanUsers);
+        $allSpecies = [$tuna, $tongkol, $cakalang, $kakap, $kembung, $udang, $rajungan, $cumi, $kerapu, $lobster];
+
+        $sampleCatches = [
+            ['nelayan' => 'Abdul Karim',    'species' => 'Ikan Kakap Merah',       'weight' => 32.50, 'days_ago' => 0],
+            ['nelayan' => 'Rahmat Hidayat', 'species' => 'Ikan Tongkol',           'weight' => 55.00, 'days_ago' => 1],
+            ['nelayan' => 'Junaidi',        'species' => 'Udang Windu',            'weight' => 18.75, 'days_ago' => 1],
+            ['nelayan' => 'Hasan Basri',    'species' => 'Rajungan',               'weight' => 12.00, 'days_ago' => 2],
+            ['nelayan' => 'M. Yusuf',       'species' => 'Ikan Tuna Sirip Kuning', 'weight' => 88.00, 'days_ago' => 2],
+            ['nelayan' => 'Supriadi',       'species' => 'Cumi Segar',             'weight' => 24.50, 'days_ago' => 3],
+            ['nelayan' => 'Ahmad Fauzi',    'species' => 'Kerapu Macan',           'weight' => 15.00, 'days_ago' => 3],
+            ['nelayan' => 'Irwan Saputra',  'species' => 'Lobster Pasir',          'weight' => 9.80,  'days_ago' => 4],
+            ['nelayan' => 'Pak Joko (Nelayan)', 'species' => 'Ikan Cakalang',      'weight' => 61.25, 'days_ago' => 4],
+            ['nelayan' => 'Abdul Karim',    'species' => 'Ikan Kembung',           'weight' => 47.00, 'days_ago' => 5],
+        ];
+
+        foreach ($sampleCatches as $sample) {
+            $nelayanUser = collect($allNelayan)->first(fn($u) => $u->name === $sample['nelayan']);
+            $speciesObj  = collect($allSpecies)->first(fn($s) => $s->name === $sample['species']);
+
+            if ($nelayanUser && $speciesObj) {
+                CatchRecord::create([
+                    'user_id'      => $nelayanUser->user_id,
+                    'species_id'   => $speciesObj->species_id,
+                    'weight_kg'    => $sample['weight'],
+                    'capture_date' => now()->subDays($sample['days_ago'])->toDateString(),
+                ]);
+            }
+        }
+
+        // 4. Contoh Produk Siap Jual di Etalase (Products)
+        Product::create([
+            'catch_id' => $catch1->catch_id,
+            'price_per_kg' => 65000.00,
+            'stock_kg' => 50.00,
+            'is_published' => true,
+        ]);
+
+        Product::create([
+            'catch_id' => $catch2->catch_id,
+            'price_per_kg' => 85000.00,
+            'stock_kg' => 35.00,
+            'is_published' => true,
+        ]);
+    }
+}
+
