@@ -43,8 +43,8 @@ Route::middleware(['auth'])->prefix('nelayan')->group(function () {
 });
 
 // ---- ADMIN ROUTES ----
-Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(function () {
-    Route::get('/dashboard', [AdminDashboardController::class, 'index'])->name('dashboard');
+Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
+    Route::get('/dashboard', [AdminDashboardController::class, 'index'])->name('admin.dashboard');
 
     // Data Panen (US-07: Seleksi Hasil Tangkapan Layak Jual)
     Route::get('/data-panen', [AdminCatchRecordController::class, 'index'])->name('data-panen.index');
