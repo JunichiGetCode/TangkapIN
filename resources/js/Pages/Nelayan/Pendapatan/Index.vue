@@ -1,7 +1,7 @@
 <script setup>
 import { computed, reactive } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
-import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import NelayanLayout from '@/Layouts/NelayanLayout.vue';
 
 const props = defineProps({
     rincian: { type: Array, default: () => [] },
@@ -79,94 +79,107 @@ const pilihCepat = (jenis) => {
 <template>
     <Head title="Pendapatan Saya" />
 
-    <AuthenticatedLayout>
-        <template #header>
-            <h2 class="text-xl font-semibold leading-tight text-gray-800">
-                Pendapatan Saya
-            </h2>
-        </template>
+    <NelayanLayout activeMenu="pendapatan">
+        <div class="min-h-screen bg-[#F6F4F0] p-6 sm:p-9 lg:p-10 font-sans">
+            <!-- Header Section -->
+            <div class="border-b border-[#E4E0D8] pb-6">
+                <span class="text-[9px] font-extrabold tracking-[1.2px] text-[#C2410C] uppercase">
+                    LAPORAN KEUANGAN
+                </span>
+                <h1 class="mt-1 text-[26px] sm:text-[28px] font-extrabold tracking-[-0.6px] text-[#14282B]">
+                    Pendapatan Saya
+                </h1>
+                <p class="mt-1 text-[12px] font-medium text-[#4A5F62]">
+                    Rincian pendapatan dari hasil tangkapan yang sudah laku terjual.
+                </p>
+            </div>
 
-        <div class="py-8">
-            <div class="mx-auto max-w-7xl space-y-6 sm:px-6 lg:px-8">
+            <div class="mt-6 space-y-6">
                 <!-- Filter periode -->
-                <div class="bg-white p-4 shadow-sm sm:rounded-lg">
+                <div class="rounded-[18px] border border-[#E4E0D8] bg-white p-5 shadow-[0px_3px_12px_rgba(38,57,59,0.03)]">
                     <form
                         class="flex flex-wrap items-end gap-3"
                         @submit.prevent="terapkan"
                     >
                         <div>
-                            <label class="block text-sm text-gray-600" for="start_date">Dari tanggal</label>
+                            <label class="block text-[11px] font-semibold text-[#4A5F62]" for="start_date">Dari tanggal</label>
                             <input
                                 id="start_date"
                                 v-model="form.start_date"
                                 type="date"
-                                class="mt-1 rounded-md border-gray-300 text-sm shadow-sm"
+                                class="mt-1 h-9 rounded-lg border border-[#E4E0D8] bg-[#FBFAF8] px-3 text-[11px] font-semibold text-[#14282B] focus:border-[#0F2F33] focus:ring-0"
                             />
                         </div>
                         <div>
-                            <label class="block text-sm text-gray-600" for="end_date">Sampai tanggal</label>
+                            <label class="block text-[11px] font-semibold text-[#4A5F62]" for="end_date">Sampai tanggal</label>
                             <input
                                 id="end_date"
                                 v-model="form.end_date"
                                 type="date"
                                 :min="form.start_date || undefined"
-                                class="mt-1 rounded-md border-gray-300 text-sm shadow-sm"
+                                class="mt-1 h-9 rounded-lg border border-[#E4E0D8] bg-[#FBFAF8] px-3 text-[11px] font-semibold text-[#14282B] focus:border-[#0F2F33] focus:ring-0"
                             />
                         </div>
                         <button
                             type="submit"
-                            class="rounded-md bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
+                            class="h-9 rounded-lg bg-[#0F2F33] px-4 text-[11px] font-bold text-white hover:bg-[#1a4449] transition shadow-sm"
                         >
                             Terapkan
                         </button>
                         <button
                             v-if="adaFilter"
                             type="button"
-                            class="rounded-md border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
+                            class="h-9 rounded-lg border border-[#E4E0D8] bg-white px-4 text-[11px] font-bold text-[#4A5F62] hover:bg-gray-50 transition"
                             @click="reset"
                         >
                             Reset
                         </button>
 
                         <div class="ml-auto flex flex-wrap gap-2">
-                            <button type="button" class="rounded-full border px-3 py-1 text-xs text-gray-700 hover:bg-gray-50" @click="pilihCepat('hari')">Hari ini</button>
-                            <button type="button" class="rounded-full border px-3 py-1 text-xs text-gray-700 hover:bg-gray-50" @click="pilihCepat('7hari')">7 hari</button>
-                            <button type="button" class="rounded-full border px-3 py-1 text-xs text-gray-700 hover:bg-gray-50" @click="pilihCepat('bulan')">Bulan ini</button>
+                            <button type="button" class="rounded-lg border border-[#E4E0D8] bg-white px-3 py-1.5 text-[10px] font-bold text-[#4A5F62] hover:border-[#0F2F33] hover:text-[#0F2F33] transition" @click="pilihCepat('hari')">Hari ini</button>
+                            <button type="button" class="rounded-lg border border-[#E4E0D8] bg-white px-3 py-1.5 text-[10px] font-bold text-[#4A5F62] hover:border-[#0F2F33] hover:text-[#0F2F33] transition" @click="pilihCepat('7hari')">7 hari</button>
+                            <button type="button" class="rounded-lg border border-[#E4E0D8] bg-white px-3 py-1.5 text-[10px] font-bold text-[#4A5F62] hover:border-[#0F2F33] hover:text-[#0F2F33] transition" @click="pilihCepat('bulan')">Bulan ini</button>
                         </div>
                     </form>
-                    <p class="mt-3 text-xs text-gray-500">
+                    <p class="mt-3 text-[10px] font-medium text-[#78989B]">
                         Periode dihitung dari tanggal pesanan dibuat. Hanya pesanan yang sudah dibayar yang dihitung.
-                        <span v-if="!adaFilter">Menampilkan semua periode.</span>
+                        <span v-if="!adaFilter" class="font-bold text-[#4A5F62]">Menampilkan semua periode.</span>
                     </p>
                 </div>
 
                 <!-- Total pendapatan (AC 2) -->
-                <div class="grid gap-4 sm:grid-cols-2">
-                    <div class="bg-white p-5 shadow-sm sm:rounded-lg">
-                        <p class="text-sm text-gray-500">Total pendapatan</p>
-                        <p class="mt-1 text-2xl font-semibold text-gray-900">
+                <div class="grid gap-5 sm:grid-cols-2">
+                    <div class="rounded-[18px] border border-[#E4E0D8] bg-white p-5 shadow-[0px_3px_12px_rgba(38,57,59,0.03)]">
+                        <div class="flex items-center justify-between">
+                            <p class="text-[11px] font-bold text-[#4A5F62]">Total Pendapatan</p>
+                            <span class="rounded-md bg-[#FAE4DA] px-2 py-0.5 text-[9px] font-extrabold text-[#C2410C]">Lunas</span>
+                        </div>
+                        <p class="mt-2 text-[26px] font-extrabold tracking-tight text-[#14282B]">
                             {{ rupiah(totalPendapatan) }}
                         </p>
                     </div>
-                    <div class="bg-white p-5 shadow-sm sm:rounded-lg">
-                        <p class="text-sm text-gray-500">Total tangkapan terjual</p>
-                        <p class="mt-1 text-2xl font-semibold text-gray-900">
-                            {{ kg(totalTerjualKg) }} kg
+                    <div class="rounded-[18px] border border-[#E4E0D8] bg-white p-5 shadow-[0px_3px_12px_rgba(38,57,59,0.03)]">
+                        <div class="flex items-center justify-between">
+                            <p class="text-[11px] font-bold text-[#4A5F62]">Total Tangkapan Terjual</p>
+                            <span class="rounded-md bg-[#DCE9E9] px-2 py-0.5 text-[9px] font-extrabold text-[#0F2F33]">Terkonfirmasi</span>
+                        </div>
+                        <p class="mt-2 text-[26px] font-extrabold tracking-tight text-[#14282B]">
+                            {{ kg(totalTerjualKg) }} Kg
                         </p>
                     </div>
                 </div>
 
                 <!-- Rincian per hasil tangkapan (AC 1) -->
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div class="overflow-hidden rounded-[18px] border border-[#E4E0D8] bg-white shadow-[0px_3px_12px_rgba(38,57,59,0.03)]">
                     <!-- Pesan kosong (AC 3) -->
                     <div
                         v-if="rincian.length === 0"
-                        class="p-10 text-center text-gray-500"
+                        class="p-10 text-center text-[#78989B]"
                     >
-                        <p class="text-base font-medium text-gray-700">
+                        <p class="text-[13px] font-bold text-[#14282B]">
                             Belum ada tangkapan yang terjual
                         </p>
-                        <p class="mt-1 text-sm">
+                        <p class="mt-1 text-[11px]">
                             {{
                                 adaFilter
                                     ? 'Tidak ada pesanan lunas pada periode yang dipilih.'
@@ -176,33 +189,39 @@ const pilihCepat = (jenis) => {
                     </div>
 
                     <div v-else class="overflow-x-auto">
-                        <table class="min-w-full divide-y divide-gray-200 text-sm">
-                            <thead class="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
+                        <table class="w-full text-left text-[11px]">
+                            <thead class="border-b border-[#E4E0D8] bg-[#FBFAF8] text-[#78989B] font-extrabold uppercase tracking-[0.5px]">
                                 <tr>
-                                    <th class="px-4 py-3">Hasil tangkapan</th>
-                                    <th class="px-4 py-3">Tgl tangkap</th>
-                                    <th class="px-4 py-3 text-right">Berat tangkap</th>
-                                    <th class="px-4 py-3 text-right">Terjual</th>
-                                    <th class="px-4 py-3 text-right">Pesanan</th>
-                                    <th class="px-4 py-3 text-right">Harga/kg</th>
-                                    <th class="px-4 py-3 text-right">Pendapatan</th>
+                                    <th class="px-5 py-3.5">Hasil Tangkapan</th>
+                                    <th class="px-5 py-3.5">Tgl Tangkap</th>
+                                    <th class="px-5 py-3.5 text-right">Berat Tangkap</th>
+                                    <th class="px-5 py-3.5 text-right">Terjual</th>
+                                    <th class="px-5 py-3.5 text-right">Pesanan</th>
+                                    <th class="px-5 py-3.5 text-right">Harga / Kg</th>
+                                    <th class="px-5 py-3.5 text-right">Pendapatan</th>
                                 </tr>
                             </thead>
-                            <tbody class="divide-y divide-gray-100">
-                                <tr v-for="row in rincian" :key="row.id">
-                                    <td class="px-4 py-3 font-medium text-gray-900">{{ row.spesies }}</td>
-                                    <td class="px-4 py-3 text-gray-600">{{ tanggal(row.tanggal_tangkap) }}</td>
-                                    <td class="px-4 py-3 text-right text-gray-600">{{ kg(row.berat_tangkap_kg) }} kg</td>
-                                    <td class="px-4 py-3 text-right text-gray-600">{{ kg(row.jumlah_terjual_kg) }} kg</td>
-                                    <td class="px-4 py-3 text-right text-gray-600">{{ row.jumlah_pesanan }}</td>
-                                    <td class="px-4 py-3 text-right text-gray-600">{{ rupiah(row.harga_per_kg) }}</td>
-                                    <td class="px-4 py-3 text-right font-semibold text-gray-900">{{ rupiah(row.pendapatan) }}</td>
+                            <tbody class="divide-y divide-[#E4E0D8] font-medium text-[#14282B]">
+                                <tr
+                                    v-for="row in rincian"
+                                    :key="row.id"
+                                    class="hover:bg-[#FAF9F7] transition"
+                                >
+                                    <td class="px-5 py-3.5 font-bold text-[#0F2F33]">{{ row.spesies }}</td>
+                                    <td class="px-5 py-3.5 text-[#4A5F62]">{{ tanggal(row.tanggal_tangkap) }}</td>
+                                    <td class="px-5 py-3.5 text-right text-[#4A5F62]">{{ kg(row.berat_tangkap_kg) }} Kg</td>
+                                    <td class="px-5 py-3.5 text-right font-bold text-[#0F2F33]">{{ kg(row.jumlah_terjual_kg) }} Kg</td>
+                                    <td class="px-5 py-3.5 text-right text-[#4A5F62]">{{ row.jumlah_pesanan }}x</td>
+                                    <td class="px-5 py-3.5 text-right text-[#4A5F62]">{{ rupiah(row.harga_per_kg) }}</td>
+                                    <td class="px-5 py-3.5 text-right font-extrabold text-[#C2410C]">
+                                        {{ rupiah(row.pendapatan) }}
+                                    </td>
                                 </tr>
                             </tbody>
-                            <tfoot class="bg-gray-50">
+                            <tfoot class="border-t-2 border-[#E4E0D8] bg-[#FAF9F7] font-extrabold">
                                 <tr>
-                                    <td colspan="6" class="px-4 py-3 text-right font-medium text-gray-700">Total</td>
-                                    <td class="px-4 py-3 text-right font-semibold text-gray-900">{{ rupiah(totalPendapatan) }}</td>
+                                    <td colspan="6" class="px-5 py-4 text-right text-[#4A5F62]">TOTAL PENDAPATAN</td>
+                                    <td class="px-5 py-4 text-right text-[14px] text-[#C2410C]">{{ rupiah(totalPendapatan) }}</td>
                                 </tr>
                             </tfoot>
                         </table>
@@ -210,5 +229,5 @@ const pilihCepat = (jenis) => {
                 </div>
             </div>
         </div>
-    </AuthenticatedLayout>
+    </NelayanLayout>
 </template>
