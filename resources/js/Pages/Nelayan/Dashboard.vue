@@ -12,15 +12,17 @@ const props = defineProps({
         type: Object,
         default: () => ({}),
     },
-    abundanceTrend: {
-        type: Object,
-        default: () => ({
-            speciesList: [],
-            bars: [],
-            yMax: 40,
-            yTicks: [40, 30, 20, 10, 0],
-        }),
-    },
+abundanceTrend: {
+    type: Object,
+    default: () => ({
+        speciesList: [],
+        bars: [],
+        yMax: 40,
+        yTicks: [40, 30, 20, 10, 0],
+        hasData: false,
+        emptyMessage: 'Belum ada data tangkapan untuk periode ini.',
+    }),
+},
     rincianPendapatan: {
         type: Array,
         default: () => [],
@@ -205,74 +207,92 @@ const clearHoveredBar = () => {
                             </span>
                         </div>
 
-                        <!-- Dynamic Species Legend (US-23 AC 1) -->
-                        <div class="mt-4 flex flex-wrap items-center gap-4 border-b border-[#E4E0D8] pb-3">
-                            <div
-                                v-for="sp in abundanceTrend.speciesList"
-                                :key="sp.id"
-                                class="flex items-center gap-1.5 text-[10px] font-bold text-[#4A5F62]"
-                            >
-                                <span class="h-2.5 w-2.5 rounded-[2px]" :style="{ backgroundColor: sp.color }"></span>
-                                <span>{{ sp.name }}</span>
-                            </div>
-                        </div>
 
-                        <!-- Interactive Tooltip Banner -->
-                        <div class="h-5 mt-2 flex items-center text-[10px]">
-                            <span v-if="hoveredBar" class="font-bold flex items-center gap-1 text-[#14282B]">
-                                <span class="h-2 w-2 rounded-full inline-block" :style="{ backgroundColor: hoveredBar.color }"></span>
-                                {{ hoveredBar.name }} ({{ hoveredBar.label }}): <strong class="text-[#C2410C]">{{ hoveredBar.weight }} Kg</strong>
-                            </span>
-                            <span v-else class="text-[#8B9899] text-[9px]">
-                                Arahkan kursor pada balok grafik untuk melihat rincian berat per hari.
-                            </span>
-                        </div>
+<!-- Pesan jika data periode kosong -->
+<div
+    v-if="abundanceTrend.hasData === false"
+    class="mt-5 flex min-h-[260px] items-center justify-center rounded-xl border border-dashed border-[#E4E0D8] bg-[#F6F4F0] px-5 text-center"
+>
+    <div>
+        <p class="text-[13px] font-bold text-[#14282B]">
+            Belum Ada Data Tangkapan
+        </p>
+        <p class="mt-2 text-[11px] font-medium text-[#78989B]">
+            {{ abundanceTrend.emptyMessage }}
+        </p>
+    </div>
+</div>
 
-                        <!-- Grouped Bar Chart Visual Canvas -->
-                        <div class="relative mt-2 flex h-[230px] w-full items-end pb-7 pt-4">
-                            <!-- Y-Axis Ticks & Gridlines -->
-                            <div class="absolute inset-x-0 inset-y-0 flex flex-col justify-between pointer-events-none pb-7">
-                                <div
-                                    v-for="(tick, idx) in abundanceTrend.yTicks"
-                                    :key="idx"
-                                    class="flex items-center w-full"
-                                >
-                                    <span class="w-6 text-right text-[9px] font-medium text-[#8B9899] pr-2 shrink-0">
-                                        {{ tick }}
-                                    </span>
-                                    <div class="h-[1px] w-full border-t border-dashed border-[#E4E0D8]"></div>
-                                </div>
-                            </div>
+<!-- Grafik jika data tersedia -->
+<div v-else>
+    <!-- Dynamic Species Legend -->
+    <div class="mt-4 flex flex-wrap items-center gap-4 border-b border-[#E4E0D8] pb-3">
+        <div
+            v-for="sp in abundanceTrend.speciesList"
+            :key="sp.id"
+            class="flex items-center gap-1.5 text-[10px] font-bold text-[#4A5F62]"
+        >
+            <span class="h-2.5 w-2.5 rounded-[2px]" :style="{ backgroundColor: sp.color }"></span>
+            <span>{{ sp.name }}</span>
+        </div>
+    </div>
 
-                            <!-- Bar Columns (X-Axis) -->
-                            <div class="relative z-10 flex h-full w-full items-end justify-around pl-8">
-                                <div
-                                    v-for="bar in abundanceTrend.bars"
-                                    :key="bar.label"
-                                    class="group flex flex-col items-center h-full justify-end"
-                                >
-                                    <!-- Bar Container (Grouped Bars) -->
-                                    <div class="flex items-end gap-1 px-1 h-[190px]">
-                                        <div
-                                            v-for="sp in bar.species"
-                                            :key="sp.species_id"
-                                            class="w-2.5 sm:w-3 rounded-t-[3px] transition-all duration-200 hover:brightness-110 cursor-pointer"
-                                            :style="{
-                                                height: `${Math.min(100, Math.max(4, (sp.weight / abundanceTrend.yMax) * 100))}%`,
-                                                backgroundColor: sp.color
-                                            }"
-                                            @mouseenter="setHoveredBar(bar, sp)"
-                                            @mouseleave="clearHoveredBar"
-                                        ></div>
-                                    </div>
+    <!-- Interactive Tooltip Banner -->
+    <div class="h-5 mt-2 flex items-center text-[10px]">
+        <span v-if="hoveredBar" class="font-bold flex items-center gap-1 text-[#14282B]">
+            <span class="h-2 w-2 rounded-full inline-block" :style="{ backgroundColor: hoveredBar.color }"></span>
+            {{ hoveredBar.name }} ({{ hoveredBar.label }}):
+            <strong class="text-[#C2410C]">{{ hoveredBar.weight }} Kg</strong>
+        </span>
+        <span v-else class="text-[#8B9899] text-[9px]">
+            Arahkan kursor pada balok grafik untuk melihat rincian berat tangkapan.
+        </span>
+    </div>
 
-                                    <!-- X-Axis Label -->
-                                    <span class="mt-2 text-[9px] font-bold text-[#4A5F62] group-hover:text-[#14282B]">
-                                        {{ bar.label }}
-                                    </span>
-                                </div>
-                            </div>
-                        </div>
+    <!-- Grouped Bar Chart Visual Canvas -->
+    <div class="relative mt-2 flex h-[230px] w-full items-end pb-7 pt-4">
+        <!-- Y-Axis Ticks & Gridlines -->
+        <div class="absolute inset-x-0 inset-y-0 flex flex-col justify-between pointer-events-none pb-7">
+            <div
+                v-for="(tick, idx) in abundanceTrend.yTicks"
+                :key="idx"
+                class="flex items-center w-full"
+            >
+                <span class="w-6 text-right text-[9px] font-medium text-[#8B9899] pr-2 shrink-0">
+                    {{ tick }}
+                </span>
+                <div class="h-[1px] w-full border-t border-dashed border-[#E4E0D8]"></div>
+            </div>
+        </div>
+
+        <!-- Bar Columns (X-Axis) -->
+        <div class="relative z-10 flex h-full w-full items-end justify-around pl-8">
+            <div
+                v-for="bar in abundanceTrend.bars"
+                :key="bar.label"
+                class="group flex flex-col items-center h-full justify-end"
+            >
+                <div class="flex items-end gap-1 px-1 h-[190px]">
+                    <div
+                        v-for="sp in bar.species"
+                        :key="sp.species_id"
+                        class="w-2.5 sm:w-3 rounded-t-[3px] transition-all duration-200 hover:brightness-110 cursor-pointer"
+                        :style="{
+                            height: `${sp.weight > 0 ? Math.max(4, (sp.weight / abundanceTrend.yMax) * 100) : 0}%`,
+                            backgroundColor: sp.color
+                        }"
+                        @mouseenter="setHoveredBar(bar, sp)"
+                        @mouseleave="clearHoveredBar"
+                    ></div>
+                </div>
+
+                <span class="mt-2 text-[9px] font-bold text-[#4A5F62] group-hover:text-[#14282B]">
+                    {{ bar.label }}
+                </span>
+            </div>
+        </div>
+    </div>
+</div>
                     </div>
 
                     <!-- Read-Only Notice (US-23 AC 3) -->

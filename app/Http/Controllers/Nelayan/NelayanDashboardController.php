@@ -222,117 +222,135 @@ class NelayanDashboardController extends Controller
     /**
      * Helper: Generate data tren kelimpahan per spesies untuk Nelayan yang login
      */
-    private function generateAbundanceTrend(string $userId, string $period): array
-    {
-        // AC 2: Hanya memuat data milik nelayan yang login
-        $catches = CatchRecord::with('species:species_id,name')
-            ->where('user_id', $userId)
-            ->get();
 
-        // Ambil spesies unik yang pernah ditangkap nelayan ini
-        $speciesColl = $catches->pluck('species')->unique('species_id')->values();
-        if ($speciesColl->isEmpty()) {
-            // Jika nelayan belum memiliki data di db lokal, ambil 3 spesies populer untuk placeholder
-            $speciesColl = FishSpecies::take(3)->get(['species_id', 'name']);
-        }
+private function generateAbundanceTrend(string $userId, string $period): array
+{
+    $now = Carbon::now();
 
-        $speciesList = [];
-        foreach ($speciesColl->take(4) as $idx => $sp) {
-            $speciesList[] = [
-                'id' => $sp->species_id,
-                'name' => str_replace(['Ikan ', 'Udang '], '', $sp->name),
-                'fullName' => $sp->name,
-                'color' => self::SPECIES_COLORS[$idx % count(self::SPECIES_COLORS)],
-            ];
-        }
+    // Tentukan rentang tanggal berdasarkan periode yang dipilih.
+    if ($period === 'harian') {
+        $startDate = $now->copy()->startOfDay();
+        $endDate = $now->copy()->endOfDay();
+        $labels = ['Hari ini'];
+    } elseif ($period === 'bulanan') {
+        $startDate = $now->copy()->startOfMonth();
+        $endDate = $now->copy()->endOfMonth();
+        $labels = ['Mgg 1', 'Mgg 2', 'Mgg 3', 'Mgg 4'];
+    } elseif ($period === 'tahunan') {
+        $startDate = $now->copy()->startOfYear();
+        $endDate = $now->copy()->endOfYear();
+        $labels = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    } else {
+        $startDate = $now->copy()->startOfWeek(Carbon::MONDAY);
+        $endDate = $now->copy()->endOfWeek(Carbon::SUNDAY);
+        $labels = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
+    }
 
-        // Tentukan label kolom waktu sesuai period
-        $labels = [];
-        $dayKeys = [];
-        $now = Carbon::now();
+    // Ambil data tangkapan milik nelayan yang login dan sesuai periode.
+    $catches = CatchRecord::with('species:species_id,name')
+        ->where('user_id', $userId)
+        ->whereBetween('capture_date', [
+            $startDate->toDateString(),
+            $endDate->toDateString(),
+        ])
+        ->get();
 
-        if ($period === 'harian') {
-            $labels = ['06:00', '09:00', '12:00', '15:00', '18:00'];
-            $dayKeys = $labels;
-        } elseif ($period === 'bulanan') {
-            $labels = ['Mgg 1', 'Mgg 2', 'Mgg 3', 'Mgg 4'];
-            $dayKeys = ['w1', 'w2', 'w3', 'w4'];
-        } elseif ($period === 'tahunan') {
-            $labels = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-            $dayKeys = $labels;
-        } else {
-            // mingguan (default sesuai mockup: Sen, Sel, Rab, Kam, Jum, Sab, Min)
-            $labels = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
-            $startOfWeek = $now->copy()->startOfWeek();
-            for ($i = 0; $i < 7; $i++) {
-                $dayKeys[] = $startOfWeek->copy()->addDays($i)->format('Y-m-d');
-            }
-        }
+    // Ambil spesies yang benar-benar memiliki data pada periode tersebut.
+    $speciesColl = $catches->pluck('species')
+        ->filter()
+        ->unique('species_id')
+        ->values();
 
-        // Hitung berat per spesies per slot waktu (Murni dari data tangkapan nelayan - AC #1 & AC #2)
-        $bars = [];
-        $maxWeight = 10.0; // minimum scale
+    $speciesList = [];
 
-        foreach ($labels as $colIdx => $label) {
-            $speciesData = [];
-            foreach ($speciesList as $sIdx => $sp) {
-                // Cari data riil jika ada tanggal yang cocok
-                $matchingCatches = $catches->filter(function ($c) use ($sp, $dayKeys, $colIdx, $period, $now) {
-                    if ($c->species_id !== $sp['id']) return false;
-                    $cDate = Carbon::parse($c->capture_date);
-
-                    if ($period === 'mingguan' && isset($dayKeys[$colIdx])) {
-                        return $cDate->toDateString() === $dayKeys[$colIdx];
-                    } elseif ($period === 'harian') {
-                        return $cDate->isToday();
-                    } elseif ($period === 'bulanan') {
-                        // w1 - w4
-                        $weekNum = min(4, (int) ceil($cDate->day / 7));
-                        return $cDate->month === $now->month && $cDate->year === $now->year && ($colIdx + 1) === $weekNum;
-                    } elseif ($period === 'tahunan') {
-                        return $cDate->year === $now->year && $cDate->month === ($colIdx + 1);
-                    }
-                    return false;
-                });
-
-                $weight = (float) $matchingCatches->sum('weight_kg');
-
-                if ($weight > $maxWeight) {
-                    $maxWeight = $weight;
-                }
-
-                $speciesData[] = [
-                    'species_id' => $sp['id'],
-                    'name' => $sp['name'],
-                    'weight' => round($weight, 1),
-                    'color' => $sp['color'],
-                ];
-            }
-
-            $bars[] = [
-                'label' => $label,
-                'species' => $speciesData,
-            ];
-        }
-
-        // Bulatkan maxWeight untuk Y-axis kelipatan 10 (minimal 40 untuk kenyamanan visual)
-        $computedMax = max(40, (int) (ceil(($maxWeight + 5) / 10) * 10));
-        $yMax = $computedMax;
-        $yTicks = [
-            $yMax,
-            (int) ($yMax * 0.75),
-            (int) ($yMax * 0.5),
-            (int) ($yMax * 0.25),
-            0,
-        ];
-
-        return [
-            'speciesList' => $speciesList,
-            'bars' => $bars,
-            'yMax' => $yMax,
-            'yTicks' => $yTicks,
+    foreach ($speciesColl->take(4) as $idx => $sp) {
+        $speciesList[] = [
+            'id' => $sp->species_id,
+            'name' => str_replace(['Ikan ', 'Udang '], '', $sp->name),
+            'fullName' => $sp->name,
+            'color' => self::SPECIES_COLORS[$idx % count(self::SPECIES_COLORS)],
         ];
     }
+
+    // Jika tidak ada data, kembalikan informasi kosong.
+    if ($catches->isEmpty()) {
+        return [
+            'speciesList' => [],
+            'bars' => [],
+            'yMax' => 40,
+            'yTicks' => [40, 30, 20, 10, 0],
+            'hasData' => false,
+            'emptyMessage' => 'Belum ada data tangkapan untuk periode ini.',
+        ];
+    }
+
+    // Buat data grafik berdasarkan label periode.
+    $bars = [];
+    $maxWeight = 10.0;
+
+    foreach ($labels as $colIdx => $label) {
+        $speciesData = [];
+
+        foreach ($speciesList as $sp) {
+            $matchingCatches = $catches->filter(function ($catch) use ($sp, $period, $colIdx, $startDate) {
+                if ($catch->species_id !== $sp['id']) {
+                    return false;
+                }
+
+                $date = Carbon::parse($catch->capture_date);
+
+                if ($period === 'harian') {
+                    return true;
+                } elseif ($period === 'mingguan') {
+                    return $date->dayOfWeekIso === ($colIdx + 1);
+                } elseif ($period === 'bulanan') {
+                    $weekNum = min(4, (int) ceil($date->day / 7));
+                    return $weekNum === ($colIdx + 1);
+                } elseif ($period === 'tahunan') {
+                    return $date->month === ($colIdx + 1);
+                }
+
+                return false;
+            });
+
+            $weight = (float) $matchingCatches->sum('weight_kg');
+            $maxWeight = max($maxWeight, $weight);
+
+            $speciesData[] = [
+                'species_id' => $sp['id'],
+                'name' => $sp['name'],
+                'weight' => round($weight, 1),
+                'color' => $sp['color'],
+            ];
+        }
+
+        $bars[] = [
+            'label' => $label,
+            'species' => $speciesData,
+        ];
+    }
+
+    // Atur skala sumbu Y.
+    $yMax = max(40, (int) (ceil(($maxWeight + 5) / 10) * 10));
+
+    $yTicks = [
+        $yMax,
+        (int) ($yMax * 0.75),
+        (int) ($yMax * 0.5),
+        (int) ($yMax * 0.25),
+        0,
+    ];
+
+    return [
+        'speciesList' => $speciesList,
+        'bars' => $bars,
+        'yMax' => $yMax,
+        'yTicks' => $yTicks,
+        'hasData' => true,
+        'emptyMessage' => null,
+    ];
+}
+
 
     /**
      * Helper: Rincian pendapatan tangkapan terjual murni dari data tangkapan nelayan
