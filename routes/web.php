@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\AdminUserController;
 use App\Http\Controllers\Admin\AdminCatchRecordController;
 use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\AdminMasterDataController;
@@ -40,6 +41,13 @@ Route::middleware('auth')->group(function () {
 // ---- ADMIN ROUTES ----
 Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(function () {
     Route::get('/dashboard', [AdminDashboardController::class, 'index'])->name('dashboard');
+
+    // TAN-55: Manajemen Pengguna
+    Route::get('/pengguna', [AdminUserController::class, 'index'])->name('pengguna.index');
+
+    Route::patch('/pengguna/{id}/block', [AdminUserController::class, 'block'])->name('pengguna.block');
+
+    Route::patch('/pengguna/{id}/unblock', [AdminUserController::class, 'unblock'])->name('pengguna.unblock');
 
     // US-01 & US-02: Data Panen — CRUD dengan pemilihan nelayan
     Route::get('/data-panen', [DataPanenController::class, 'index'])->name('data-panen.index');
