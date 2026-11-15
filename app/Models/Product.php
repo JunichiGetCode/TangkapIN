@@ -33,6 +33,14 @@ class Product extends Model
         ];
     }
 
+    /**
+     * US-09: hanya produk yang tayang di etalase.
+     */
+    public function scopePublished($query)
+    {
+        return $query->where('is_published', true);
+    }
+
     public function catchRecord(): BelongsTo
     {
         return $this->belongsTo(CatchRecord::class, 'catch_id', 'catch_id');

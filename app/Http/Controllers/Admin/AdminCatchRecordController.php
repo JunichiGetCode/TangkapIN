@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\CatchRecord;
 use App\Models\FishSpecies;
+use App\Models\Product;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -14,6 +15,7 @@ class AdminCatchRecordController extends Controller
 {
     /**
      * Display the catch records page.
+     * US-07: Filter & seleksi hasil tangkapan layak jual.
      */
     public function index(Request $request)
     {
@@ -22,14 +24,29 @@ class AdminCatchRecordController extends Controller
         $userId = $request->input('user_id', '');
         $startDate = $request->input('start_date', '');
         $endDate = $request->input('end_date', '');
+        $statusFilter = $request->input('status', 'all'); // 'all' | 'unpublished' | 'published'
 
         $query = CatchRecord::with([
             'user:user_id,name,email',
             'species:species_id,name',
-            'product:product_id,catch_id,is_published,stock_kg',
+            'product:product_id,catch_id,price_per_kg,is_published,stock_kg',
         ])
         ->orderByDesc('capture_date')
         ->orderByDesc('created_at');
+
+        // US-07 AC 1: Filter tangkapan belum dipublikasikan atau sudah tayang
+        if ($statusFilter === 'unpublished') {
+            $query->where(function ($q) {
+                $q->whereDoesntHave('product')
+                  ->orWhereHas('product', function ($pq) {
+                      $pq->where('is_published', false);
+                  });
+            });
+        } elseif ($statusFilter === 'published') {
+            $query->whereHas('product', function ($pq) {
+                $pq->where('is_published', true);
+            });
+        }
 
         // Search filter (nelayan name or species name)
         if ($search) {
@@ -60,6 +77,7 @@ class AdminCatchRecordController extends Controller
             $query->where('capture_date', '<=', $endDate);
         }
 
+        // US-07 AC 2: Menampilkan spesies, berat, dan tanggal tangkapan
         $records = $query->get()->map(function ($c, $index) {
             return [
                 'catch_id' => $c->catch_id,
@@ -75,6 +93,14 @@ class AdminCatchRecordController extends Controller
                 'capture_date_formatted' => $c->capture_date ? Carbon::parse($c->capture_date)->translatedFormat('d M Y') : '-',
                 'has_product' => $c->product !== null,
                 'is_published' => (bool) ($c->product?->is_published ?? false),
+                'product' => $c->product ? [
+                    'product_id' => $c->product->product_id,
+                    'price_per_kg' => (float) $c->product->price_per_kg,
+                    'price_formatted' => 'Rp ' . number_format($c->product->price_per_kg, 0, ',', '.'),
+                    'stock_kg' => (float) $c->product->stock_kg,
+                    'stock_formatted' => number_format($c->product->stock_kg, 1, ',', '.') . ' Kg',
+                    'is_published' => (bool) $c->product->is_published,
+                ] : null,
             ];
         });
 
@@ -86,6 +112,18 @@ class AdminCatchRecordController extends Controller
         $monthWeight = CatchRecord::whereBetween('capture_date', [$startOfMonth, $now])->sum('weight_kg');
         $activeNelayanCount = CatchRecord::distinct('user_id')->count('user_id');
         $speciesCaughtCount = CatchRecord::distinct('species_id')->count('species_id');
+
+        // US-07: Tab badge counters
+        $allCount = CatchRecord::count();
+        $unpublishedCount = CatchRecord::where(function ($q) {
+            $q->whereDoesntHave('product')
+              ->orWhereHas('product', function ($pq) {
+                  $pq->where('is_published', false);
+              });
+        })->count();
+        $publishedCount = CatchRecord::whereHas('product', function ($pq) {
+            $pq->where('is_published', true);
+        })->count();
 
         // Dropdown options
         $nelayanList = User::where('role', 'nelayan')
@@ -103,6 +141,9 @@ class AdminCatchRecordController extends Controller
                 'monthWeight' => number_format($monthWeight, 1, ',', '.') . ' Kg',
                 'activeNelayanCount' => $activeNelayanCount,
                 'speciesCaughtCount' => $speciesCaughtCount,
+                'allCount' => $allCount,
+                'unpublishedCount' => $unpublishedCount,
+                'publishedCount' => $publishedCount,
             ],
             'nelayanList' => $nelayanList,
             'speciesList' => $speciesList,
@@ -112,6 +153,7 @@ class AdminCatchRecordController extends Controller
                 'user_id' => $userId,
                 'start_date' => $startDate,
                 'end_date' => $endDate,
+                'status' => $statusFilter,
             ],
         ]);
     }
@@ -193,5 +235,95 @@ class AdminCatchRecordController extends Controller
         return redirect()->route('admin.panen.index')
             ->with('success', 'Data hasil panen berhasil dihapus.');
     }
-}
 
+    /**
+     * US-07 AC 3: Admin dapat memilih satu hasil tangkapan untuk dijadikan produk etalase.
+     */
+    public function jadikanProduk(Request $request, string $id)
+    {
+        $catch = CatchRecord::with('species')->findOrFail($id);
+
+        $validated = $request->validate([
+            'price_per_kg' => 'required|numeric|min:500|max:100000000',
+            'stock_kg' => 'required|numeric|min:0.1|max:' . ($catch->weight_kg + 0.05),
+            'is_published' => 'nullable|boolean',
+        ], [
+            'price_per_kg.required' => 'Harga per Kg wajib diisi.',
+            'price_per_kg.numeric' => 'Harga per Kg harus berupa angka nominal.',
+            'price_per_kg.min' => 'Harga per Kg minimal Rp 500.',
+            'price_per_kg.max' => 'Harga per Kg melebihi batas wajar.',
+            'stock_kg.required' => 'Jumlah stok yang dijual wajib diisi.',
+            'stock_kg.numeric' => 'Stok harus berupa angka.',
+            'stock_kg.min' => 'Stok minimal 0,1 Kg.',
+            'stock_kg.max' => 'Stok tidak boleh melebihi berat hasil tangkapan (' . number_format($catch->weight_kg, 1, ',', '.') . ' Kg).',
+        ]);
+
+        $isPublished = $request->boolean('is_published', true);
+
+        Product::updateOrCreate(
+            ['catch_id' => $catch->catch_id],
+            [
+                'price_per_kg' => $validated['price_per_kg'],
+                'stock_kg' => $validated['stock_kg'],
+                'is_published' => $isPublished,
+            ]
+        );
+
+        $statusText = $isPublished ? 'berhasil dipublikasikan ke etalase toko' : 'berhasil disimpan sebagai draf produk';
+
+        return redirect()->back()
+            ->with('success', "Hasil tangkapan {$catch->species->name} ({$validated['stock_kg']} Kg) {$statusText}.");
+    }
+
+    /**
+     * US-09 (TAN-38): Mempublikasikan produk ke etalase.
+     * Produk berstatus draf (sudah punya harga & stok) ditayangkan ke etalase.
+     */
+    public function publikasikan(string $id)
+    {
+        $catch = CatchRecord::with(['species', 'product'])->findOrFail($id);
+        $product = $catch->product;
+        $namaIkan = $catch->species->name ?? 'produk';
+
+        if (! $product) {
+            return redirect()->back()
+                ->with('error', 'Hasil tangkapan ini belum dijadikan produk. Atur harga dan stok terlebih dahulu.');
+        }
+
+        if ($product->is_published) {
+            return redirect()->back()
+                ->with('error', "Produk {$namaIkan} sudah tayang di etalase.");
+        }
+
+        // Syarat produk layak tayang: harga & stok valid
+        if ((float) $product->price_per_kg < 500 || (float) $product->stock_kg <= 0) {
+            return redirect()->back()
+                ->with('error', "Produk {$namaIkan} belum bisa dipublikasikan. Lengkapi harga (min. Rp 500/Kg) dan stok terlebih dahulu.");
+        }
+
+        $product->update(['is_published' => true]);
+
+        return redirect()->back()
+            ->with('success', "Produk {$namaIkan} berhasil dipublikasikan ke etalase.");
+    }
+
+    /**
+     * US-09 (TAN-38): Membatalkan publikasi (produk kembali menjadi draf).
+     */
+    public function batalkanPublikasi(string $id)
+    {
+        $catch = CatchRecord::with(['species', 'product'])->findOrFail($id);
+        $product = $catch->product;
+        $namaIkan = $catch->species->name ?? 'produk';
+
+        if (! $product || ! $product->is_published) {
+            return redirect()->back()
+                ->with('error', "Produk {$namaIkan} tidak sedang tayang di etalase.");
+        }
+
+        $product->update(['is_published' => false]);
+
+        return redirect()->back()
+            ->with('success', "Publikasi produk {$namaIkan} dibatalkan. Produk kembali menjadi draf.");
+    }
+}

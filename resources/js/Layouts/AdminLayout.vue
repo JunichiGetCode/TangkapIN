@@ -28,7 +28,7 @@ const userInitials = computed(() =>
 
 const menuItems = [
     { name: 'Dashboard',          route: 'admin.dashboard',           urlPrefix: '/admin/dashboard',   icon: 'dashboard' },
-    { name: 'Data Panen',         route: 'admin.data-panen.index',    urlPrefix: '/admin/data-panen',  icon: 'panen'     },
+    { name: 'Data Panen',         route: 'admin.panen.index',         urlPrefix: '/admin/data-panen',  icon: 'panen'     },
     { name: 'Etalase',            route: 'admin.dashboard',           urlPrefix: '/admin/etalase',     icon: 'etalase'   },
     { name: 'Pesanan & Logistik', route: 'admin.dashboard',           urlPrefix: '/admin/pesanan',     icon: 'pesanan'   },
     { name: 'Evaluasi Ekonomi',   route: 'admin.dashboard',           urlPrefix: '/admin/evaluasi',    icon: 'evaluasi'  },

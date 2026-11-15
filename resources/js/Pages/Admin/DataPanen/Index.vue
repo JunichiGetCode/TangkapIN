@@ -19,6 +19,9 @@ const props = defineProps({
             monthWeight: '0 Kg',
             activeNelayanCount: 0,
             speciesCaughtCount: 0,
+            allCount: 0,
+            unpublishedCount: 0,
+            publishedCount: 0,
         }),
     },
     nelayanList: {
@@ -37,6 +40,7 @@ const props = defineProps({
             user_id: '',
             start_date: '',
             end_date: '',
+            status: 'all',
         }),
     },
 });
@@ -65,6 +69,7 @@ const filterSpecies = ref(props.filters.species_id || '');
 const filterNelayan = ref(props.filters.user_id || '');
 const filterStartDate = ref(props.filters.start_date || '');
 const filterEndDate = ref(props.filters.end_date || '');
+const filterStatus = ref(props.filters.status || 'all'); // US-07: 'all' | 'unpublished' | 'published'
 
 let searchDebounce = null;
 
@@ -77,9 +82,15 @@ function applyFilters() {
             user_id: filterNelayan.value || undefined,
             start_date: filterStartDate.value || undefined,
             end_date: filterEndDate.value || undefined,
+            status: filterStatus.value !== 'all' ? filterStatus.value : undefined,
         },
         { preserveState: true, preserveScroll: true }
     );
+}
+
+function setStatusTab(status) {
+    filterStatus.value = status;
+    applyFilters();
 }
 
 function onSearchInput() {
@@ -95,6 +106,7 @@ function resetFilters() {
     filterNelayan.value = '';
     filterStartDate.value = '';
     filterEndDate.value = '';
+    filterStatus.value = 'all';
     applyFilters();
 }
 
@@ -104,11 +116,12 @@ const hasActiveFilters = computed(() => {
         !!filterSpecies.value ||
         !!filterNelayan.value ||
         !!filterStartDate.value ||
-        !!filterEndDate.value
+        !!filterEndDate.value ||
+        filterStatus.value !== 'all'
     );
 });
 
-// Modal State
+// Modal State: Create / Edit Panen
 const showModal = ref(false);
 const modalMode = ref('create'); // 'create' | 'edit'
 const editingRecord = ref(null);
@@ -190,6 +203,71 @@ function confirmDelete() {
     });
 }
 
+// US-07 AC 3: Modal Seleksi Tangkapan Layak Jual (Jadikan Produk)
+const showProductModal = ref(false);
+const selectedCatchForProduct = ref(null);
+
+const productForm = useForm({
+    price_per_kg: '',
+    stock_kg: '',
+    is_published: true,
+});
+
+function openMakeProductModal(record) {
+    selectedCatchForProduct.value = record;
+    productForm.clearErrors();
+
+    if (record.product) {
+        productForm.price_per_kg = record.product.price_per_kg;
+        productForm.stock_kg = record.product.stock_kg;
+        productForm.is_published = record.product.is_published;
+    } else {
+        productForm.price_per_kg = '';
+        productForm.stock_kg = record.weight_kg; // default: berat panen
+        productForm.is_published = true;
+    }
+
+    showProductModal.value = true;
+}
+
+function closeProductModal() {
+    showProductModal.value = false;
+    selectedCatchForProduct.value = null;
+    productForm.reset();
+    productForm.clearErrors();
+}
+
+function submitProductForm() {
+    if (!selectedCatchForProduct.value) return;
+    productForm.post(route('admin.panen.jadikan-produk', selectedCatchForProduct.value.catch_id), {
+        onSuccess: () => closeProductModal(),
+        preserveScroll: true,
+    });
+}
+
+// US-09 (TAN-38): Publikasikan / batalkan publikasi produk ke etalase
+const publishingId = ref(null);
+
+function publishProduct(record) {
+    if (!record.product || publishingId.value) return;
+    if (!window.confirm(`Publikasikan ${record.species_name} ke etalase?`)) return;
+    publishingId.value = record.catch_id;
+    router.patch(route('admin.panen.publikasikan', record.catch_id), {}, {
+        preserveScroll: true,
+        onFinish: () => (publishingId.value = null),
+    });
+}
+
+function unpublishProduct(record) {
+    if (!record.product || publishingId.value) return;
+    if (!window.confirm(`Batalkan publikasi ${record.species_name} dari etalase?`)) return;
+    publishingId.value = record.catch_id;
+    router.patch(route('admin.panen.batalkan-publikasi', record.catch_id), {}, {
+        preserveScroll: true,
+        onFinish: () => (publishingId.value = null),
+    });
+}
+
 // Helper: Initials
 function getInitials(name) {
     if (!name) return 'NL';
@@ -203,7 +281,7 @@ function getInitials(name) {
 </script>
 
 <template>
-    <Head title="Manajemen Data Panen" />
+    <Head title="Manajemen Data Panen & Seleksi Produk" />
 
     <AdminLayout activeMenu="panen">
         <template #header-title>
@@ -282,7 +360,7 @@ function getInitials(name) {
                     Data Panen Harian
                 </h1>
                 <p class="mt-1 text-[12px] font-medium text-[#4A5F62]">
-                    Catat dan kelola hasil tangkapan harian nelayan mitra TangkapIN
+                    Catat hasil tangkapan nelayan dan seleksi stok yang melimpah & layak jual ke etalase
                 </p>
             </div>
 
@@ -386,28 +464,26 @@ function getInitials(name) {
                 </div>
             </div>
 
-            <!-- Card 4: Spesies Ikan Tertangkap -->
+            <!-- Card 4: Tangkapan Siap Seleksi (Belum Dipublikasikan) -->
             <div
                 class="rounded-[18px] border border-[#E4E0D8] bg-white p-5 shadow-[0px_3px_12px_rgba(38,57,59,0.03)]"
             >
                 <div class="flex items-center justify-between">
                     <span class="text-[10px] font-bold tracking-[0.2px] text-[#738587] uppercase">
-                        Spesies Tertangkap
+                        Siap Seleksi Jual
                     </span>
-                    <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-100 text-emerald-800">
+                    <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-100 text-amber-800">
                         <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 2a10 10 0 0 1 10 10c0 4.5-5 8-10 10S2 16.5 2 12A10 10 0 0 1 12 2z" />
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M7 12c1.5-2 3.5-3 5-3s3.5 1 5 3" />
-                            <circle cx="16" cy="9" r="1" fill="currentColor" />
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
                         </svg>
                     </div>
                 </div>
                 <div class="mt-3">
-                    <div class="text-[24px] font-extrabold tracking-tight text-[#14282B]">
-                        {{ stats.speciesCaughtCount }} <span class="text-[14px] font-semibold text-[#738587]">Spesies</span>
+                    <div class="text-[24px] font-extrabold tracking-tight text-amber-700">
+                        {{ stats.unpublishedCount }} <span class="text-[14px] font-semibold text-[#738587]">Tangkapan</span>
                     </div>
                     <span class="text-[10px] font-medium text-[#4A5F62]">
-                        Dari total katalog master
+                        Belum dipublikasikan ke etalase
                     </span>
                 </div>
             </div>
@@ -493,18 +569,60 @@ function getInitials(name) {
             </div>
         </div>
 
-        <!-- Main Catch Records Table -->
+        <!-- Main Catch Records Table Card -->
         <section
             class="overflow-hidden rounded-[19px] border border-[#E4E0D8] bg-white shadow-[0px_3px_12px_rgba(38,57,59,0.03)]"
         >
-            <!-- Card Table Header -->
-            <div class="flex items-center justify-between border-b border-[#E4E0D8] px-6 py-4.5">
+            <!-- US-07 AC 1: Tabs Seleksi Hasil Tangkapan yang Belum Dipublikasikan -->
+            <div class="flex items-center gap-2 border-b border-[#E4E0D8] px-6 pt-3 pb-0 overflow-x-auto">
+                <button
+                    type="button"
+                    @click="setStatusTab('all')"
+                    class="flex items-center gap-2 border-b-2 px-3 py-3 text-[12px] font-bold transition-colors whitespace-nowrap"
+                    :class="filterStatus === 'all' ? 'border-[#C2410C] text-[#C2410C]' : 'border-transparent text-[#738587] hover:text-[#14282B]'"
+                >
+                    <span>Semua Tangkapan</span>
+                    <span class="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] text-gray-700">
+                        {{ stats.allCount ?? records.length }}
+                    </span>
+                </button>
+
+                <button
+                    type="button"
+                    @click="setStatusTab('unpublished')"
+                    class="flex items-center gap-2 border-b-2 px-3 py-3 text-[12px] font-bold transition-colors whitespace-nowrap"
+                    :class="filterStatus === 'unpublished' ? 'border-[#C2410C] text-[#C2410C]' : 'border-transparent text-[#738587] hover:text-[#14282B]'"
+                >
+                    <span>Belum Dipublikasikan (Layak Jual)</span>
+                    <span class="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-800">
+                        {{ stats.unpublishedCount ?? 0 }}
+                    </span>
+                </button>
+
+                <button
+                    type="button"
+                    @click="setStatusTab('published')"
+                    class="flex items-center gap-2 border-b-2 px-3 py-3 text-[12px] font-bold transition-colors whitespace-nowrap"
+                    :class="filterStatus === 'published' ? 'border-[#C2410C] text-[#C2410C]' : 'border-transparent text-[#738587] hover:text-[#14282B]'"
+                >
+                    <span>Sudah di Etalase</span>
+                    <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-extrabold text-emerald-800">
+                        {{ stats.publishedCount ?? 0 }}
+                    </span>
+                </button>
+            </div>
+
+            <!-- Card Sub-Header Info -->
+            <div class="flex items-center justify-between border-b border-[#E4E0D8]/60 px-6 py-3.5 bg-[#FAF9F6]">
                 <div>
                     <h2 class="text-[13px] font-bold leading-5 text-[#14282B]">Daftar Setoran Panen</h2>
                     <p class="text-[10px] font-medium leading-4 text-[#4A5F62]">
-                        Menampilkan {{ records.length }} data hasil tangkapan harian
+                        {{ filterStatus === 'unpublished' ? 'Menampilkan tangkapan yang belum dipublikasikan dan siap diseleksi ke etalase toko' : 'Menampilkan seluruh catatan hasil panen harian nelayan' }}
                     </p>
                 </div>
+                <span class="text-[11px] font-semibold text-[#738587]">
+                    Total: {{ records.length }} data
+                </span>
             </div>
 
             <!-- Table -->
@@ -512,26 +630,30 @@ function getInitials(name) {
                 <table class="w-full text-left">
                     <thead>
                         <tr class="bg-[#F3F2EE]">
-                            <th class="w-[60px] px-5 py-3.5 text-[9px] font-extrabold uppercase tracking-[0.4px] text-[#4A5F62]">
+                            <th class="w-[50px] px-5 py-3.5 text-[9px] font-extrabold uppercase tracking-[0.4px] text-[#4A5F62]">
                                 No
                             </th>
-                            <th class="w-[140px] px-5 py-3.5 text-[9px] font-extrabold uppercase tracking-[0.4px] text-[#4A5F62]">
+                            <!-- US-07 AC 2: Tanggal tangkapan -->
+                            <th class="w-[130px] px-5 py-3.5 text-[9px] font-extrabold uppercase tracking-[0.4px] text-[#4A5F62]">
                                 Tanggal
                             </th>
-                            <th class="w-[240px] px-5 py-3.5 text-[9px] font-extrabold uppercase tracking-[0.4px] text-[#4A5F62]">
+                            <th class="w-[220px] px-5 py-3.5 text-[9px] font-extrabold uppercase tracking-[0.4px] text-[#4A5F62]">
                                 Nelayan
                             </th>
-                            <th class="w-[200px] px-5 py-3.5 text-[9px] font-extrabold uppercase tracking-[0.4px] text-[#4A5F62]">
+                            <!-- US-07 AC 2: Spesies -->
+                            <th class="w-[180px] px-5 py-3.5 text-[9px] font-extrabold uppercase tracking-[0.4px] text-[#4A5F62]">
                                 Spesies Ikan
                             </th>
-                            <th class="w-[130px] px-5 py-3.5 text-[9px] font-extrabold uppercase tracking-[0.4px] text-[#4A5F62]">
+                            <!-- US-07 AC 2: Berat -->
+                            <th class="w-[120px] px-5 py-3.5 text-[9px] font-extrabold uppercase tracking-[0.4px] text-[#4A5F62]">
                                 Berat Panen
                             </th>
-                            <th class="w-[150px] px-5 py-3.5 text-[9px] font-extrabold uppercase tracking-[0.4px] text-[#4A5F62]">
+                            <th class="w-[180px] px-5 py-3.5 text-[9px] font-extrabold uppercase tracking-[0.4px] text-[#4A5F62]">
                                 Status Etalase
                             </th>
-                            <th class="w-[100px] px-5 py-3.5 text-[9px] font-extrabold uppercase tracking-[0.4px] text-[#4A5F62]">
-                                Aksi
+                            <!-- US-07 AC 3: Aksi Seleksi Jadi Produk -->
+                            <th class="w-[200px] px-5 py-3.5 text-[9px] font-extrabold uppercase tracking-[0.4px] text-[#4A5F62]">
+                                Seleksi & Aksi
                             </th>
                         </tr>
                     </thead>
@@ -546,7 +668,7 @@ function getInitials(name) {
                                 {{ String(item.index).padStart(2, '0') }}
                             </td>
 
-                            <!-- Tanggal -->
+                            <!-- US-07 AC 2: Tanggal -->
                             <td class="px-5 py-4">
                                 <span class="inline-flex items-center gap-1.5 rounded-lg bg-[#E4EDED]/70 px-2.5 py-1 text-[11px] font-bold text-[#0F2F33]">
                                     <svg class="h-3.5 w-3.5 text-[#0F2F33]/70" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -578,7 +700,7 @@ function getInitials(name) {
                                 </div>
                             </td>
 
-                            <!-- Spesies Ikan -->
+                            <!-- US-07 AC 2: Spesies Ikan -->
                             <td class="px-5 py-4">
                                 <div class="flex items-center gap-2">
                                     <div class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-orange-100 text-[#C2410C]">
@@ -592,7 +714,7 @@ function getInitials(name) {
                                 </div>
                             </td>
 
-                            <!-- Berat Panen -->
+                            <!-- US-07 AC 2: Berat Panen -->
                             <td class="px-5 py-4">
                                 <div class="text-[12px] font-extrabold text-[#14282B]">
                                     {{ item.weight_formatted }}
@@ -601,25 +723,73 @@ function getInitials(name) {
 
                             <!-- Status Etalase -->
                             <td class="px-5 py-4">
-                                <span
-                                    v-if="item.has_product"
-                                    class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-700 border border-emerald-200"
-                                >
-                                    <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
-                                    <span>{{ item.is_published ? 'Tayang di Etalase' : 'Draf Etalase' }}</span>
-                                </span>
-                                <span
-                                    v-else
-                                    class="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-bold text-amber-700 border border-amber-200"
-                                >
-                                    <span class="h-1.5 w-1.5 rounded-full bg-amber-500"></span>
-                                    <span>Belum Di-listing</span>
-                                </span>
+                                <div v-if="item.is_published" class="flex flex-col gap-1">
+                                    <span class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-700 border border-emerald-200 w-fit">
+                                        <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+                                        <span>Tayang di Etalase</span>
+                                    </span>
+                                    <span v-if="item.product" class="text-[10px] font-semibold text-[#4A5F62]">
+                                        {{ item.product.price_formatted }}/Kg
+                                    </span>
+                                </div>
+                                <div v-else-if="item.has_product" class="flex flex-col gap-1">
+                                    <span class="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-1 text-[10px] font-bold text-blue-700 border border-blue-200 w-fit">
+                                        <span class="h-1.5 w-1.5 rounded-full bg-blue-500"></span>
+                                        <span>Draf Produk</span>
+                                    </span>
+                                    <span class="text-[10px] text-[#738587]">Belum ditayangkan</span>
+                                </div>
+                                <div v-else>
+                                    <span class="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-bold text-amber-700 border border-amber-200">
+                                        <span class="h-1.5 w-1.5 rounded-full bg-amber-500"></span>
+                                        <span>Belum Di-listing</span>
+                                    </span>
+                                </div>
                             </td>
 
-                            <!-- Aksi -->
+                            <!-- US-07 AC 3: Tombol Jadikan Produk & Aksi CRUD -->
                             <td class="px-5 py-4">
-                                <div class="flex items-center gap-1">
+                                <div class="flex items-center gap-2">
+                                    <!-- US-07 AC 3: Tombol Pilih untuk Jadikan Produk -->
+                                    <button
+                                        type="button"
+                                        @click="openMakeProductModal(item)"
+                                        class="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] font-extrabold transition shadow-sm"
+                                        :class="
+                                            item.is_published
+                                                ? 'bg-[#E4EDED] text-[#0F2F33] hover:bg-[#d5e2e2]'
+                                                : 'bg-[#0F2F33] text-white hover:bg-[#18484e]'
+                                        "
+                                        :title="item.is_published ? 'Atur harga dan stok produk' : 'Seleksi hasil tangkapan ini untuk dijadikan produk etalase'"
+                                    >
+                                        <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
+                                        </svg>
+                                        <span>{{ item.is_published ? 'Atur Produk' : 'Jadikan Produk' }}</span>
+                                    </button>
+
+                                    <!-- US-09 (TAN-38): Publikasikan / Batalkan Publikasi -->
+                                    <button
+                                        v-if="item.has_product && !item.is_published"
+                                        type="button"
+                                        :disabled="publishingId === item.catch_id"
+                                        @click="publishProduct(item)"
+                                        class="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-[11px] font-extrabold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-60"
+                                        title="Tayangkan produk ini ke etalase"
+                                    >
+                                        <span>Publikasikan</span>
+                                    </button>
+                                    <button
+                                        v-else-if="item.has_product && item.is_published"
+                                        type="button"
+                                        :disabled="publishingId === item.catch_id"
+                                        @click="unpublishProduct(item)"
+                                        class="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-white px-3 py-1.5 text-[11px] font-extrabold text-red-600 shadow-sm transition hover:bg-red-50 disabled:opacity-60"
+                                        title="Tarik produk dari etalase"
+                                    >
+                                        <span>Batalkan Publikasi</span>
+                                    </button>
+
                                     <!-- Edit Button -->
                                     <button
                                         type="button"
@@ -659,10 +829,10 @@ function getInitials(name) {
                                         </svg>
                                     </div>
                                     <p class="text-[12px] font-bold text-[#14282B]">
-                                        {{ hasActiveFilters ? 'Tidak ada hasil panen yang cocok dengan filter.' : 'Belum ada data setoran panen nelayan.' }}
+                                        {{ hasActiveFilters ? 'Tidak ada hasil panen yang cocok dengan filter saat ini.' : 'Belum ada data setoran panen nelayan.' }}
                                     </p>
                                     <p class="text-[11px] text-[#738587]">
-                                        {{ hasActiveFilters ? 'Coba ubah kata kunci pencarian atau reset filter di atas.' : 'Klik tombol "Catat Panen Baru" untuk menambahkan data tangkapan pertama.' }}
+                                        {{ filterStatus === 'unpublished' ? 'Seluruh hasil tangkapan telah dipublikasikan ke etalase.' : 'Klik tombol "Catat Panen Baru" untuk menambahkan data tangkapan pertama.' }}
                                     </p>
                                 </div>
                             </td>
@@ -679,8 +849,181 @@ function getInitials(name) {
             </div>
         </section>
 
+        <!-- ============================================== -->
+        <!-- US-07 AC 3: MODAL JADIKAN PRODUK ETALASE       -->
+        <!-- ============================================== -->
+        <Transition
+            enter-active-class="transition duration-200 ease-out"
+            enter-from-class="opacity-0"
+            enter-to-class="opacity-100"
+            leave-active-class="transition duration-150 ease-in"
+            leave-from-class="opacity-100"
+            leave-to-class="opacity-0"
+        >
+            <div
+                v-if="showProductModal && selectedCatchForProduct"
+                class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4"
+                @click.self="closeProductModal"
+            >
+                <div class="w-full max-w-[500px] rounded-[22px] border border-[#E4E0D8] bg-white p-7 shadow-2xl">
+                    <!-- Modal Header -->
+                    <div class="mb-5 flex items-center justify-between">
+                        <div>
+                            <h3 class="text-[18px] font-extrabold tracking-[-0.3px] text-[#14282B]">
+                                {{ selectedCatchForProduct.is_published ? 'Atur Produk Etalase' : 'Jadikan Produk Etalase' }}
+                            </h3>
+                            <p class="mt-0.5 text-[11px] font-medium text-[#4A5F62]">
+                                Seleksi hasil tangkapan layak jual ini untuk ditawarkan kepada customer di etalase toko.
+                            </p>
+                        </div>
+                        <button
+                            type="button"
+                            class="flex h-8 w-8 items-center justify-center rounded-lg text-[#728284] transition hover:bg-[#F3F2EE]"
+                            @click="closeProductModal"
+                        >
+                            <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <line x1="18" y1="6" x2="6" y2="18" />
+                                <line x1="6" y1="6" x2="18" y2="18" />
+                            </svg>
+                        </button>
+                    </div>
+
+                    <!-- Ringkasan Hasil Tangkapan yang Dipilih -->
+                    <div class="mb-5 rounded-2xl border border-[#E4E0D8] bg-[#F6F4F0]/80 p-4">
+                        <span class="block text-[9px] font-extrabold uppercase tracking-wider text-[#738587] mb-2.5">
+                            Rincian Tangkapan Terpilih:
+                        </span>
+                        <div class="grid grid-cols-2 gap-3 text-[11px]">
+                            <div>
+                                <span class="text-[#738587] block text-[10px]">Spesies Ikan:</span>
+                                <strong class="font-extrabold text-[#14282B] text-[12px]">
+                                    {{ selectedCatchForProduct.species_name }}
+                                </strong>
+                            </div>
+                            <div>
+                                <span class="text-[#738587] block text-[10px]">Total Berat Panen:</span>
+                                <strong class="font-extrabold text-[#0F2F33] text-[12px]">
+                                    {{ selectedCatchForProduct.weight_formatted }}
+                                </strong>
+                            </div>
+                            <div>
+                                <span class="text-[#738587] block text-[10px]">Nelayan Penyetor:</span>
+                                <span class="font-bold text-[#14282B]">
+                                    {{ selectedCatchForProduct.nelayan_name }}
+                                </span>
+                            </div>
+                            <div>
+                                <span class="text-[#738587] block text-[10px]">Tanggal Panen:</span>
+                                <span class="font-bold text-[#14282B]">
+                                    {{ selectedCatchForProduct.capture_date_formatted }}
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Form Input Produk -->
+                    <form @submit.prevent="submitProductForm" class="space-y-4">
+                        <!-- Harga Jual per Kg -->
+                        <div>
+                            <label class="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.3px] text-[#4A5F62]">
+                                Harga Jual per Kg (Rp) <span class="text-[#C2410C]">*</span>
+                            </label>
+                            <div class="relative">
+                                <span class="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-[12px] font-bold text-[#738587]">
+                                    Rp
+                                </span>
+                                <input
+                                    v-model="productForm.price_per_kg"
+                                    type="number"
+                                    step="500"
+                                    min="500"
+                                    placeholder="Contoh: 35000"
+                                    class="w-full rounded-xl border border-[#E4E0D8] bg-white pl-10 pr-4 py-2.5 text-[12px] font-semibold text-[#14282B] transition focus:border-[#0F2F33] focus:outline-none focus:ring-1 focus:ring-[#0F2F33]"
+                                    :class="{ 'border-red-400 focus:border-red-400 focus:ring-red-400': productForm.errors.price_per_kg }"
+                                />
+                            </div>
+                            <p v-if="productForm.errors.price_per_kg" class="mt-1 text-[10px] font-semibold text-red-600">
+                                {{ productForm.errors.price_per_kg }}
+                            </p>
+                            <p class="mt-1 text-[10px] text-[#738587]">
+                                Harga yang akan dibayar oleh pembeli saat berbelanja di etalase.
+                            </p>
+                        </div>
+
+                        <!-- Stok Dijual (Kg) -->
+                        <div>
+                            <label class="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.3px] text-[#4A5F62]">
+                                Stok Siap Jual (Kg) <span class="text-[#C2410C]">*</span>
+                            </label>
+                            <div class="relative">
+                                <input
+                                    v-model="productForm.stock_kg"
+                                    type="number"
+                                    step="0.1"
+                                    min="0.1"
+                                    :max="selectedCatchForProduct.weight_kg"
+                                    placeholder="Contoh: 45.0"
+                                    class="w-full rounded-xl border border-[#E4E0D8] bg-white px-3.5 py-2.5 pr-10 text-[12px] font-semibold text-[#14282B] transition focus:border-[#0F2F33] focus:outline-none focus:ring-1 focus:ring-[#0F2F33]"
+                                    :class="{ 'border-red-400 focus:border-red-400 focus:ring-red-400': productForm.errors.stock_kg }"
+                                />
+                                <span class="pointer-events-none absolute inset-y-0 right-3.5 flex items-center text-[11px] font-bold text-[#738587]">
+                                    Kg
+                                </span>
+                            </div>
+                            <p v-if="productForm.errors.stock_kg" class="mt-1 text-[10px] font-semibold text-red-600">
+                                {{ productForm.errors.stock_kg }}
+                            </p>
+                            <p class="mt-1 text-[10px] text-[#738587]">
+                                Maksimal stok: {{ selectedCatchForProduct.weight_formatted }} (sesuai total hasil panen).
+                            </p>
+                        </div>
+
+                        <!-- Checkbox / Toggle Publikasikan Langsung -->
+                        <div class="rounded-xl border border-[#E4E0D8] bg-[#FAF9F6] p-3.5 flex items-center gap-3">
+                            <input
+                                id="toggle-is-published"
+                                v-model="productForm.is_published"
+                                type="checkbox"
+                                class="h-4 w-4 rounded border-gray-300 text-[#0F2F33] focus:ring-[#0F2F33]"
+                            />
+                            <label for="toggle-is-published" class="text-[11px] font-bold text-[#14282B] cursor-pointer">
+                                Publikasikan langsung ke etalase publik (Siap dibeli customer)
+                            </label>
+                        </div>
+
+                        <!-- Buttons -->
+                        <div class="flex items-center justify-end gap-3 pt-3">
+                            <button
+                                type="button"
+                                class="rounded-full border border-[#E4E0D8] bg-white px-5 py-2.5 text-[11px] font-bold text-[#4A5F62] transition hover:bg-[#F3F2EE]"
+                                @click="closeProductModal"
+                            >
+                                Batal
+                            </button>
+                            <button
+                                type="submit"
+                                class="inline-flex items-center gap-2 rounded-full bg-[#0F2F33] px-5 py-2.5 text-[11px] font-extrabold text-white transition hover:bg-[#18484e] disabled:opacity-50"
+                                :disabled="productForm.processing"
+                            >
+                                <svg
+                                    v-if="productForm.processing"
+                                    class="h-3.5 w-3.5 animate-spin"
+                                    fill="none"
+                                    viewBox="0 0 24 24"
+                                >
+                                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
+                                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                                </svg>
+                                <span>Simpan & Jadikan Produk</span>
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </Transition>
+
         <!-- ============================== -->
-        <!-- CREATE / EDIT MODAL            -->
+        <!-- CREATE / EDIT MODAL PANEN      -->
         <!-- ============================== -->
         <Transition
             enter-active-class="transition duration-200 ease-out"
@@ -824,19 +1167,8 @@ function getInitials(name) {
                                     fill="none"
                                     viewBox="0 0 24 24"
                                 >
-                                    <circle
-                                        class="opacity-25"
-                                        cx="12"
-                                        cy="12"
-                                        r="10"
-                                        stroke="currentColor"
-                                        stroke-width="4"
-                                    />
-                                    <path
-                                        class="opacity-75"
-                                        fill="currentColor"
-                                        d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
-                                    />
+                                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
+                                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
                                 </svg>
                                 {{ modalMode === 'create' ? 'Simpan Data Panen' : 'Perbarui Data Panen' }}
                             </button>
@@ -904,4 +1236,3 @@ function getInitials(name) {
         </Transition>
     </AdminLayout>
 </template>
-
