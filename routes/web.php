@@ -25,10 +25,12 @@ use Inertia\Inertia;
 
 // Halaman Utama Publik
 Route::get('/', function () {
-    if (auth()->check()) {
-        return redirect()->route('dashboard');
-    }
-    return redirect()->route('login');
+    return Inertia::render('Welcome', [
+        'canLogin' => Route::has('login'),
+        'canRegister' => Route::has('register'),
+        'laravelVersion' => Application::VERSION,
+        'phpVersion' => PHP_VERSION,
+    ]);
 });
 
 // Central Dashboard Dispatcher (mengarahkan otomatis sesuai role)
@@ -94,6 +96,10 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
     Route::get('/pengguna', [AdminUserController::class, 'index'])->name('admin.pengguna.index');
     Route::post('/pengguna', [AdminUserController::class, 'store'])->name('admin.pengguna.store');
     Route::patch('/pengguna/{id}/toggle-status', [AdminUserController::class, 'toggleStatus'])->name('admin.pengguna.toggle-status');
+
+    // TAN-55 & TAN-56: Blokir dan buka blokir akun
+    Route::patch('/pengguna/{id}/block', [AdminUserController::class, 'block'])->name('admin.pengguna.block');
+    Route::patch('/pengguna/{id}/unblock', [AdminUserController::class, 'unblock'])->name('admin.pengguna.unblock');
 
     // ---------------------------------------------------------------------
     // Route Aliases untuk kompatibilitas kode & tampilan rekan tim
