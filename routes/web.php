@@ -1,7 +1,9 @@
+
 <?php
 
 use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\DataPanenController;
+use App\Http\Controllers\Admin\ProductController;
 use App\Http\Controllers\ProfileController;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
@@ -44,6 +46,10 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::post('/data-panen', [DataPanenController::class, 'store'])->name('data-panen.store');
     Route::put('/data-panen/{id}', [DataPanenController::class, 'update'])->name('data-panen.update');
     Route::delete('/data-panen/{id}', [DataPanenController::class, 'destroy'])->name('data-panen.destroy');
+
+    // US-10: Etalase Produk
+    Route::get('/etalase', [ProductController::class, 'index'])->name('products.index');
+    Route::put('/etalase/{productId}', [ProductController::class, 'update'])->name('products.update');
 });
 
 // Shortcut logout via browser GET URL
@@ -51,6 +57,7 @@ Route::get('/logout', function (\Illuminate\Http\Request $request) {
     \Illuminate\Support\Facades\Auth::guard('web')->logout();
     $request->session()->invalidate();
     $request->session()->regenerateToken();
+
     return redirect()->route('login');
 })->name('logout.get');
 
