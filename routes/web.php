@@ -1,14 +1,30 @@
-
 <?php
 
+use App\Http\Controllers\Admin\AdminCatchRecordController;
 use App\Http\Controllers\Admin\AdminDashboardController;
-use App\Http\Controllers\Admin\DataPanenController;
+use App\Http\Controllers\Admin\AdminMasterDataController;
+use App\Http\Controllers\Admin\AdminUserController;
 use App\Http\Controllers\Admin\ProductController;
+use App\Http\Controllers\Nelayan\NelayanDashboardController;
+use App\Http\Controllers\Nelayan\NelayanPendapatanController;
 use App\Http\Controllers\ProfileController;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
+/*
+|--------------------------------------------------------------------------
+| Web Routes - TangkapIN Marketplace
+|--------------------------------------------------------------------------
+|
+| Terstruktur rapi berdasarkan 3 peran pengguna:
+| 1. Admin   -> Prefix /admin
+| 2. Nelayan -> Prefix /nelayan
+| 3. Customer / Publik -> Root /
+|
+*/
+
+// Halaman Utama Publik
 Route::get('/', function () {
     return Inertia::render('Welcome', [
         'canLogin' => Route::has('login'),
@@ -18,38 +34,101 @@ Route::get('/', function () {
     ]);
 });
 
-// Dispatch dashboard sesuai 3 role (Admin, Nelayan, Customer)
+// Central Dashboard Dispatcher (mengarahkan otomatis sesuai role)
 Route::get('/dashboard', function () {
-    $role = auth()->user()?->role;
+    $user = auth()->user();
+    if (! $user) {
+        return redirect()->route('login');
+    }
 
-    return match ($role) {
-        'admin' => redirect()->route('admin.dashboard'),
-        // Menu Nelayan & Customer disiapkan untuk integrasi pengerjaan teman tim
-        'nelayan' => Inertia::render('Dashboard', ['role' => 'nelayan']),
+    return match ($user->role) {
+        'admin'    => redirect()->route('admin.dashboard'),
+        'nelayan'  => redirect()->route('nelayan.dashboard'),
         'customer' => redirect('/'),
-        default => Inertia::render('Dashboard'),
+        default    => redirect()->route('login'),
     };
 })->middleware(['auth', 'verified'])->name('dashboard');
 
+// Profil Pengguna (Bisa diakses semua pengguna yang login)
 Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 });
 
-// ---- ADMIN ROUTES ----
-Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(function () {
-    Route::get('/dashboard', [AdminDashboardController::class, 'index'])->name('dashboard');
+// =========================================================================
+// 1. PORTAL NELAYAN (Role: nelayan)
+// =========================================================================
+Route::middleware(['auth'])->prefix('nelayan')->name('nelayan.')->group(function () {
+    // US-23: Dashboard Nelayan & Grafik Tren Kelimpahan
+    Route::get('/dashboard', [NelayanDashboardController::class, 'index'])->name('dashboard');
 
-    // US-02: Data Panen — CRUD dengan pemilihan nelayan
-    Route::get('/data-panen', [DataPanenController::class, 'index'])->name('data-panen.index');
-    Route::post('/data-panen', [DataPanenController::class, 'store'])->name('data-panen.store');
-    Route::put('/data-panen/{id}', [DataPanenController::class, 'update'])->name('data-panen.update');
-    Route::delete('/data-panen/{id}', [DataPanenController::class, 'destroy'])->name('data-panen.destroy');
+    // Riwayat Tangkapan Nelayan (Data setoran tangkapan dari posko)
+    Route::get('/riwayat-tangkapan', [NelayanDashboardController::class, 'riwayatTangkapan'])->name('riwayat-tangkapan');
 
-    // US-10: Etalase Produk
-    Route::get('/etalase', [ProductController::class, 'index'])->name('products.index');
-    Route::put('/etalase/{productId}', [ProductController::class, 'update'])->name('products.update');
+    // US-25 (TAN-61): Melihat rincian pendapatan nelayan
+    Route::get('/pendapatan', [NelayanPendapatanController::class, 'index'])->name('pendapatan.index');
+});
+
+// =========================================================================
+// 2. PORTAL ADMIN (Role: admin)
+// =========================================================================
+Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
+    // Admin Dashboard Utama
+    Route::get('/dashboard', [AdminDashboardController::class, 'index'])->name('admin.dashboard');
+
+    // US-07, US-08, US-09: Manajemen Data Panen & Produk Etalase
+    Route::get('/data-panen', [AdminCatchRecordController::class, 'index'])->name('admin.panen.index');
+    Route::post('/data-panen', [AdminCatchRecordController::class, 'store'])->name('admin.panen.store');
+    Route::put('/data-panen/{id}', [AdminCatchRecordController::class, 'update'])->name('admin.panen.update');
+    Route::delete('/data-panen/{id}', [AdminCatchRecordController::class, 'destroy'])->name('admin.panen.destroy');
+    Route::post('/data-panen/{id}/jadikan-produk', [AdminCatchRecordController::class, 'jadikanProduk'])->name('admin.panen.jadikan-produk');
+    Route::post('/data-panen/{id}/jadikanProduk', [AdminCatchRecordController::class, 'jadikanProduk'])->name('admin.panen.jadikanProduk');
+    Route::patch('/data-panen/{id}/publikasikan', [AdminCatchRecordController::class, 'publikasikan'])->name('admin.panen.publikasikan');
+    Route::patch('/data-panen/{id}/batalkan-publikasi', [AdminCatchRecordController::class, 'batalkanPublikasi'])->name('admin.panen.batalkan-publikasi');
+
+    // US-10 & TAN-32: Etalase Produk (Fitur Baru Mipta)
+    Route::get('/etalase', [ProductController::class, 'index'])->name('admin.products.index');
+    Route::put('/etalase/{productId}', [ProductController::class, 'update'])->name('admin.products.update');
+
+    // Master Data - Spesies Ikan (TAN-27, US-17, US-19)
+    Route::get('/master-data/spesies', [AdminMasterDataController::class, 'spesiesIndex'])->name('admin.master-data.spesies');
+    Route::post('/master-data/spesies', [AdminMasterDataController::class, 'spesiesStore'])->name('admin.master-data.spesies.store');
+    Route::put('/master-data/spesies/{id}', [AdminMasterDataController::class, 'spesiesUpdate'])->name('admin.master-data.spesies.update');
+    Route::delete('/master-data/spesies/{id}', [AdminMasterDataController::class, 'spesiesDestroy'])->name('admin.master-data.spesies.destroy');
+
+    // US-20: Manajemen Pengguna (Nelayan & Customer)
+    Route::get('/pengguna', [AdminUserController::class, 'index'])->name('admin.pengguna.index');
+    Route::post('/pengguna', [AdminUserController::class, 'store'])->name('admin.pengguna.store');
+    Route::patch('/pengguna/{id}/toggle-status', [AdminUserController::class, 'toggleStatus'])->name('admin.pengguna.toggle-status');
+
+    // TAN-55 & TAN-56: Blokir dan buka blokir akun
+    Route::patch('/pengguna/{id}/block', [AdminUserController::class, 'block'])->name('admin.pengguna.block');
+    Route::patch('/pengguna/{id}/unblock', [AdminUserController::class, 'unblock'])->name('admin.pengguna.unblock');
+
+    // ---------------------------------------------------------------------
+    // Route Aliases untuk kompatibilitas kode & tampilan rekan tim
+    // ---------------------------------------------------------------------
+    Route::get('/data-panen-alt', [AdminCatchRecordController::class, 'index'])->name('data-panen.index');
+    Route::post('/data-panen-alt', [AdminCatchRecordController::class, 'store'])->name('data-panen.store');
+    Route::put('/data-panen-alt/{id}', [AdminCatchRecordController::class, 'update'])->name('data-panen.update');
+    Route::delete('/data-panen-alt/{id}', [AdminCatchRecordController::class, 'destroy'])->name('data-panen.destroy');
+    Route::post('/data-panen-alt/{id}/jadikan-produk', [AdminCatchRecordController::class, 'jadikanProduk'])->name('data-panen.jadikan-produk');
+    Route::patch('/data-panen-alt/{id}/publikasikan', [AdminCatchRecordController::class, 'publikasikan'])->name('data-panen.publikasikan');
+    Route::patch('/data-panen-alt/{id}/batalkan-publikasi', [AdminCatchRecordController::class, 'batalkanPublikasi'])->name('data-panen.batalkan-publikasi');
+
+    Route::get('/panen', [AdminCatchRecordController::class, 'index'])->name('panen.index');
+    Route::post('/panen', [AdminCatchRecordController::class, 'store'])->name('panen.store');
+    Route::put('/panen/{id}', [AdminCatchRecordController::class, 'update'])->name('panen.update');
+    Route::delete('/panen/{id}', [AdminCatchRecordController::class, 'destroy'])->name('panen.destroy');
+    Route::post('/panen/{id}/jadikan-produk', [AdminCatchRecordController::class, 'jadikanProduk'])->name('panen.jadikan-produk');
+    Route::patch('/panen/{id}/publikasikan', [AdminCatchRecordController::class, 'publikasikan'])->name('panen.publikasikan');
+    Route::patch('/panen/{id}/batalkan-publikasi', [AdminCatchRecordController::class, 'batalkanPublikasi'])->name('panen.batalkan-publikasi');
+
+    Route::get('/master-data/spesies-alt', [AdminMasterDataController::class, 'spesiesIndex'])->name('master-data.spesies');
+    Route::get('/pengguna-alt', [AdminUserController::class, 'index'])->name('pengguna.index');
+    Route::post('/pengguna-alt', [AdminUserController::class, 'store'])->name('pengguna.store');
+    Route::patch('/pengguna-alt/{id}/toggle-status', [AdminUserController::class, 'toggleStatus'])->name('pengguna.toggle-status');
 });
 
 // Shortcut logout via browser GET URL
@@ -57,7 +136,6 @@ Route::get('/logout', function (\Illuminate\Http\Request $request) {
     \Illuminate\Support\Facades\Auth::guard('web')->logout();
     $request->session()->invalidate();
     $request->session()->regenerateToken();
-
     return redirect()->route('login');
 })->name('logout.get');
 

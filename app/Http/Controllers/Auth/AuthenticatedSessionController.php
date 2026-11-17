@@ -25,6 +25,17 @@ class AuthenticatedSessionController extends Controller
     }
 
     /**
+     * Display the admin/operational portal login view.
+     */
+    public function createAdmin(): Response
+    {
+        return Inertia::render('Auth/AdminLogin', [
+            'canResetPassword' => Route::has('password.request'),
+            'status' => session('status'),
+        ]);
+    }
+
+    /**
      * Handle an incoming authentication request.
      */
     public function store(LoginRequest $request): RedirectResponse
