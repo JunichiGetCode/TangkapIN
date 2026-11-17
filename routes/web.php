@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\AdminCatchRecordController;
 use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\AdminMasterDataController;
 use App\Http\Controllers\Admin\AdminUserController;
+use App\Http\Controllers\Admin\ProductController;
 use App\Http\Controllers\Nelayan\NelayanDashboardController;
 use App\Http\Controllers\Nelayan\NelayanPendapatanController;
 use App\Http\Controllers\ProfileController;
@@ -85,6 +86,10 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
     Route::post('/data-panen/{id}/jadikanProduk', [AdminCatchRecordController::class, 'jadikanProduk'])->name('admin.panen.jadikanProduk');
     Route::patch('/data-panen/{id}/publikasikan', [AdminCatchRecordController::class, 'publikasikan'])->name('admin.panen.publikasikan');
     Route::patch('/data-panen/{id}/batalkan-publikasi', [AdminCatchRecordController::class, 'batalkanPublikasi'])->name('admin.panen.batalkan-publikasi');
+
+    // US-10 & TAN-32: Etalase Produk (Fitur Baru Mipta)
+    Route::get('/etalase', [ProductController::class, 'index'])->name('admin.products.index');
+    Route::put('/etalase/{productId}', [ProductController::class, 'update'])->name('admin.products.update');
 
     // Master Data - Spesies Ikan (TAN-27, US-17, US-19)
     Route::get('/master-data/spesies', [AdminMasterDataController::class, 'spesiesIndex'])->name('admin.master-data.spesies');

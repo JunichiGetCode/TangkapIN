@@ -29,7 +29,7 @@ const userInitials = computed(() =>
 const menuItems = [
     { name: 'Dashboard',          route: 'admin.dashboard',           urlPrefix: '/admin/dashboard',   icon: 'dashboard' },
     { name: 'Data Panen',         route: 'admin.panen.index',         urlPrefix: '/admin/data-panen',  icon: 'panen'     },
-    { name: 'Etalase',            route: 'admin.dashboard',           urlPrefix: '/admin/etalase',     icon: 'etalase'   },
+    { name: 'Etalase',            route: 'admin.products.index',      urlPrefix: '/admin/etalase',     icon: 'etalase'   },
     { name: 'Pesanan & Logistik', route: 'admin.dashboard',           urlPrefix: '/admin/pesanan',     icon: 'pesanan'   },
     { name: 'Evaluasi Ekonomi',   route: 'admin.dashboard',           urlPrefix: '/admin/evaluasi',    icon: 'evaluasi'  },
     { name: 'Master Data',        route: 'admin.master-data.spesies', urlPrefix: '/admin/master-data', icon: 'master'    },
