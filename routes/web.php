@@ -24,14 +24,13 @@ use Inertia\Inertia;
 |
 */
 
-// Halaman Utama Publik
+// Halaman Utama: Langsung diarahkan ke Login (atau Dashboard jika sudah login)
 Route::get('/', function () {
-    return Inertia::render('Welcome', [
-        'canLogin' => Route::has('login'),
-        'canRegister' => Route::has('register'),
-        'laravelVersion' => Application::VERSION,
-        'phpVersion' => PHP_VERSION,
-    ]);
+    if (auth()->check()) {
+        return redirect()->route('dashboard');
+    }
+
+    return redirect()->route('login');
 });
 
 // Central Dashboard Dispatcher (mengarahkan otomatis sesuai role)
@@ -44,7 +43,7 @@ Route::get('/dashboard', function () {
     return match ($user->role) {
         'admin'    => redirect()->route('admin.dashboard'),
         'nelayan'  => redirect()->route('nelayan.dashboard'),
-        'customer' => redirect('/'),
+        'customer' => redirect()->route('login'),
         default    => redirect()->route('login'),
     };
 })->middleware(['auth', 'verified'])->name('dashboard');

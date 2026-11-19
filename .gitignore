@@ -66,3 +66,9 @@ Thumbs.db
 ehthumbs.db
 Desktop.ini
 $RECYCLE.BIN/
+
+# 8. Local Testing & Personal Scripts (JANGAN DI-COMMIT)
+/JALANKAN_TEST_FATIH.bat
+/test_evaluasi_ekonomi_admin.py
+*.bat
+
