@@ -1,6 +1,7 @@
 <script setup>
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import { ref } from 'vue';
+import BrandLogo from '@/Components/BrandLogo.vue';
 
 const form = useForm({
     name: '',
@@ -38,28 +39,10 @@ const submit = () => {
             ></div>
 
             <!-- Brand Logo -->
-            <div class="relative z-10 flex items-center gap-3">
-                <!-- Rotated Orange Badge with Fish Icon -->
-                <div
-                    class="flex h-[38px] w-[38px] -rotate-[5deg] items-center justify-center rounded-[11px] rounded-bl-[4px] bg-[#F58A5C] shadow-sm transition-transform"
-                >
-                    <svg
-                        class="h-[22px] w-[22px] text-[#0F2F33]"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2.2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                    >
-                        <path d="M12 2a10 10 0 0 1 10 10c0 4.5-5 8-10 10S2 16.5 2 12A10 10 0 0 1 12 2z" />
-                        <path d="M7 12c1.5-2 3.5-3 5-3s3.5 1 5 3" />
-                        <circle cx="16" cy="9" r="1.2" fill="currentColor" />
-                    </svg>
-                </div>
-                <span class="text-[23px] font-extrabold tracking-[-0.8px] text-white">
-                    TangkapIN
-                </span>
+            <div class="relative z-10 flex items-center">
+                <Link href="/" class="inline-flex items-center">
+                    <BrandLogo variant="dark" size="lg" />
+                </Link>
             </div>
 
             <!-- Center Story Content -->

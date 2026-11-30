@@ -1,6 +1,7 @@
 <script setup>
 import { Link, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
+import BrandLogo from '@/Components/BrandLogo.vue';
 
 const props = defineProps({
     activeMenu: {
@@ -69,10 +70,9 @@ const isActive = (item) => {
     <div class="flex min-h-screen bg-[#F6F4F0] font-sans antialiased text-[#14282B]">
         <!-- Mobile Header Bar -->
         <header class="fixed top-0 left-0 right-0 z-50 flex h-16 items-center justify-between border-b border-[#E4E0D8] bg-[#0F2F33] px-4 text-white lg:hidden">
-            <div class="flex items-center gap-1.5">
-                <span class="text-xl font-extrabold tracking-tight text-white">Tangkap<span class="text-white">IN</span></span>
-                <span class="inline-block h-1.5 w-1.5 rounded-full border border-[#F58A5C]"></span>
-            </div>
+            <Link :href="route('nelayan.dashboard')" class="inline-flex items-center">
+                <BrandLogo variant="dark" size="sm" />
+            </Link>
             <button
                 type="button"
                 aria-label="Buka Menu"
@@ -99,11 +99,8 @@ const isActive = (item) => {
                 <div>
                     <!-- Logo Header -->
                     <div class="flex items-center pt-2 pb-4">
-                        <Link :href="route('nelayan.dashboard')" class="inline-flex items-start">
-                            <span class="text-2xl font-extrabold tracking-[-1px] text-white">
-                                Tangkap<span class="text-white">IN</span>
-                            </span>
-                            <span class="ml-0.5 -mt-0.5 inline-block h-1.5 w-1.5 rounded-full border border-[#F58A5C]" aria-hidden="true"></span>
+                        <Link :href="route('nelayan.dashboard')" class="inline-flex items-center">
+                            <BrandLogo variant="dark" size="md" />
                         </Link>
                     </div>
 

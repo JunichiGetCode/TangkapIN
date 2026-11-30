@@ -1,6 +1,7 @@
 <script setup>
 import { Link, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
+import BrandLogo from '@/Components/BrandLogo.vue';
 
 const props = defineProps({
     activeMenu: {
@@ -53,13 +54,12 @@ const isActive = (item) => {
         >
             <div>
                 <!-- Brand Header -->
-                <div class="flex flex-col items-start px-7 pt-7 pb-6">
-                    <div class="flex items-center gap-1.5">
-                        <span class="text-2xl font-extrabold tracking-tight text-white">Tangkap</span>
-                        <span class="text-2xl font-extrabold tracking-tight text-[#C2410C]">IN</span>
-                    </div>
+                <div class="flex flex-col items-start px-6 pt-7 pb-6">
+                    <Link :href="route('admin.dashboard')" class="inline-flex items-center">
+                        <BrandLogo variant="dark" size="md" />
+                    </Link>
                     <span
-                        class="mt-1 text-[10px] font-bold tracking-[0.18em] text-[#849395] uppercase"
+                        class="mt-2 text-[10px] font-bold tracking-[0.18em] text-[#849395] uppercase"
                     >
                         ADMIN HOMEPAGE
                     </span>

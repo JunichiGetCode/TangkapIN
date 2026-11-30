@@ -1,6 +1,7 @@
 <script setup>
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import { ref, computed } from 'vue';
+import BrandLogo from '@/Components/BrandLogo.vue';
 
 const props = defineProps({
     canResetPassword: {
@@ -90,15 +91,8 @@ const submit = () => {
 
             <!-- Top Header: Logo -->
             <div class="relative z-10 flex items-center">
-                <a href="/" class="group inline-flex items-start">
-                    <span class="text-2xl font-extrabold tracking-[-1.1px] text-white">
-                        Tangkap<span class="text-white">IN</span>
-                    </span>
-                    <!-- Orange Superscript Ring -->
-                    <span
-                        class="ml-0.5 -mt-0.5 inline-block w-[6px] h-[6px] rounded-full border-[1.2px] border-[#F58A5C]"
-                        aria-hidden="true"
-                    ></span>
+                <a href="/" class="group inline-flex items-center">
+                    <BrandLogo variant="dark" size="lg" />
                 </a>
             </div>
 
