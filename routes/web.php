@@ -5,6 +5,8 @@ use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\AdminMasterDataController;
 use App\Http\Controllers\Admin\AdminUserController;
 use App\Http\Controllers\Admin\ProductController;
+use App\Http\Controllers\Customer\CustomerCheckoutController;
+use App\Http\Controllers\MidtransWebhookController;
 use App\Http\Controllers\Nelayan\NelayanDashboardController;
 use App\Http\Controllers\Nelayan\NelayanPendapatanController;
 use App\Http\Controllers\ProfileController;
@@ -43,7 +45,7 @@ Route::get('/dashboard', function () {
     return match ($user->role) {
         'admin'    => redirect()->route('admin.dashboard'),
         'nelayan'  => redirect()->route('nelayan.dashboard'),
-        'customer' => redirect()->route('login'),
+        'customer' => redirect()->route('customer.checkout'),
         default    => redirect()->route('login'),
     };
 })->middleware(['auth', 'verified'])->name('dashboard');
@@ -68,6 +70,20 @@ Route::middleware(['auth'])->prefix('nelayan')->name('nelayan.')->group(function
     // US-25 (TAN-61): Melihat rincian pendapatan nelayan
     Route::get('/pendapatan', [NelayanPendapatanController::class, 'index'])->name('pendapatan.index');
 });
+
+// =========================================================================
+// 1B. PORTAL CUSTOMER (Role: customer) — US-30 (TAN-69): Checkout & Midtrans
+// =========================================================================
+Route::middleware(['auth'])->group(function () {
+    Route::get('/checkout', [CustomerCheckoutController::class, 'index'])->name('customer.checkout');
+    Route::get('/customer/checkout', [CustomerCheckoutController::class, 'index'])->name('checkout.index');
+    Route::post('/checkout/process', [CustomerCheckoutController::class, 'process'])->name('customer.checkout.process');
+    Route::post('/checkout/{orderId}/snap-result', [CustomerCheckoutController::class, 'handleSnapResult'])->name('customer.checkout.snap-result');
+    Route::post('/checkout/{orderId}/retry', [CustomerCheckoutController::class, 'retryPayment'])->name('customer.checkout.retry');
+});
+
+// Endpoint Webhook Resmi Midtrans Sandbox (Server-to-Server)
+Route::post('/api/midtrans/webhook', [MidtransWebhookController::class, 'handle'])->name('midtrans.webhook');
 
 // =========================================================================
 // 2. PORTAL ADMIN (Role: admin)
