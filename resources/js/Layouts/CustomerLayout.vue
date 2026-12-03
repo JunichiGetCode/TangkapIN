@@ -60,12 +60,12 @@ const navItems = computed(() => [
     {
         key: 'katalog',
         name: 'Katalog',
-        href: resolveHref('customer.katalog', route('customer.checkout')),
+        href: resolveHref('customer.katalog', '/katalog'),
     },
     {
         key: 'keranjang',
         name: 'Keranjang',
-        href: resolveHref('customer.keranjang', route('customer.checkout')),
+        href: resolveHref('cart.index', '/cart'),
         badge: props.cartCount,
     },
     {
@@ -75,7 +75,23 @@ const navItems = computed(() => [
     },
 ]);
 
-const isItemActive = (item) => props.activeMenu === item.key;
+const currentPath = computed(() => {
+    const raw = page.url || '';
+    const clean = raw.split('?')[0];
+    return clean === '/' ? '/' : clean.replace(/\/+$/, '');
+});
+
+const resolvedActiveMenu = computed(() => {
+    const path = currentPath.value;
+    if (path === '/katalog' || path.startsWith('/katalog/')) return 'katalog';
+    if (path === '/cart' || path.startsWith('/cart/')) return 'keranjang';
+    if (path === '/checkout' || path.startsWith('/checkout/')) return 'keranjang';
+    if (path === '/pesanan' || path.startsWith('/pesanan/')) return 'pesanan';
+    if (path === '/dashboard' || path === '/beranda') return 'beranda';
+    return props.activeMenu;
+});
+
+const isItemActive = (item) => resolvedActiveMenu.value === item.key;
 </script>
 
 <template>

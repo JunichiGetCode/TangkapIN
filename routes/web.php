@@ -1,11 +1,13 @@
-<?php
+﻿<?php
 
 use App\Http\Controllers\Admin\AdminCatchRecordController;
 use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\AdminMasterDataController;
 use App\Http\Controllers\Admin\AdminUserController;
 use App\Http\Controllers\Admin\ProductController;
+use App\Http\Controllers\Customer\CartController;
 use App\Http\Controllers\Customer\CustomerCheckoutController;
+use App\Http\Controllers\Customer\KatalogController;
 use App\Http\Controllers\MidtransWebhookController;
 use App\Http\Controllers\Nelayan\NelayanDashboardController;
 use App\Http\Controllers\Nelayan\NelayanPendapatanController;
@@ -72,9 +74,10 @@ Route::middleware(['auth'])->prefix('nelayan')->name('nelayan.')->group(function
 });
 
 // =========================================================================
-// 1B. PORTAL CUSTOMER (Role: customer) — US-30 (TAN-69): Checkout & Midtrans
+// 1B. PORTAL CUSTOMER (Role: customer) â€” US-30 (TAN-69): Checkout & Midtrans
 // =========================================================================
 Route::middleware(['auth'])->group(function () {
+    Route::get('/katalog', [KatalogController::class, 'index'])->name('customer.katalog');
     Route::get('/checkout', [CustomerCheckoutController::class, 'index'])->name('customer.checkout');
     Route::get('/customer/checkout', [CustomerCheckoutController::class, 'index'])->name('checkout.index');
     Route::post('/checkout/process', [CustomerCheckoutController::class, 'process'])->name('customer.checkout.process');
@@ -154,4 +157,14 @@ Route::get('/logout', function (\Illuminate\Http\Request $request) {
     return redirect()->route('login');
 })->name('logout.get');
 
+
+Route::middleware(['auth'])->prefix('cart')->name('cart.')->group(function () {
+    Route::get('/', [CartController::class, 'index'])->name('index');
+    Route::post('/items', [CartController::class, 'store'])->name('items.store');
+    Route::patch('/items/{productId}', [CartController::class, 'update'])->name('items.update');
+    Route::delete('/items/{productId}', [CartController::class, 'destroy'])->name('items.destroy');
+    Route::delete('/clear', [CartController::class, 'clear'])->name('clear');
+});
+
 require __DIR__.'/auth.php';
+
