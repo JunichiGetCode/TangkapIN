@@ -1,12 +1,14 @@
-﻿<?php
+<?php
 
 use App\Http\Controllers\Admin\AdminCatchRecordController;
 use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\AdminMasterDataController;
+use App\Http\Controllers\Admin\AdminOrderController;
 use App\Http\Controllers\Admin\AdminUserController;
 use App\Http\Controllers\Admin\ProductController;
 use App\Http\Controllers\Customer\CartController;
 use App\Http\Controllers\Customer\CustomerCheckoutController;
+use App\Http\Controllers\Customer\CustomerOrderController;
 use App\Http\Controllers\Customer\KatalogController;
 use App\Http\Controllers\MidtransWebhookController;
 use App\Http\Controllers\Nelayan\NelayanDashboardController;
@@ -83,6 +85,10 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/checkout/process', [CustomerCheckoutController::class, 'process'])->name('customer.checkout.process');
     Route::post('/checkout/{orderId}/snap-result', [CustomerCheckoutController::class, 'handleSnapResult'])->name('customer.checkout.snap-result');
     Route::post('/checkout/{orderId}/retry', [CustomerCheckoutController::class, 'retryPayment'])->name('customer.checkout.retry');
+
+    // Riwayat Pesanan Customer (terhubung dengan CustomerLayout & status logistik Admin)
+    Route::get('/pesanan', [CustomerOrderController::class, 'index'])->name('customer.pesanan');
+    Route::get('/customer/pesanan', [CustomerOrderController::class, 'index'])->name('customer.pesanan.index');
 });
 
 // Endpoint Webhook Resmi Midtrans Sandbox (Server-to-Server)
@@ -108,6 +114,10 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
     // US-10 & TAN-32: Etalase Produk (Fitur Baru Mipta)
     Route::get('/etalase', [ProductController::class, 'index'])->name('admin.products.index');
     Route::put('/etalase/{productId}', [ProductController::class, 'update'])->name('admin.products.update');
+
+    // US-11: Manajemen dan Pemrosesan Pesanan Customer (Logistik)
+    Route::get('/pesanan', [AdminOrderController::class, 'index'])->name('admin.pesanan.index');
+    Route::patch('/pesanan/{id}/tandai-dikirim', [AdminOrderController::class, 'markAsShipped'])->name('admin.pesanan.mark-shipped');
 
     // Master Data - Spesies Ikan (TAN-27, US-17, US-19)
     Route::get('/master-data/spesies', [AdminMasterDataController::class, 'spesiesIndex'])->name('admin.master-data.spesies');
