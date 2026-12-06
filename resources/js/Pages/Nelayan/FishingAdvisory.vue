@@ -185,12 +185,7 @@ function isAtRisk(status) {
                     <span v-if="zone"> · Zona: {{ zone }}</span>
                 </p>
 
-                <p
-                    v-if="availableZones.length === 0"
-                    class="mt-2 text-xs text-amber-700"
-                >
-                    Data zona penangkapan belum tersedia untuk periode ini.
-                </p>
+                
             </section>
 
             <!-- Pesan ketika rekomendasi belum tersedia -->
