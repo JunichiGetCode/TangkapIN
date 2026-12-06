@@ -83,7 +83,12 @@ class FishingAdvisoryController extends Controller
         if ($zone === null || $zone === '') {
             $automaticCards = $marketSummary
                 ->filter(
-                    fn ($item) => $item['priority_status'] !== null
+                    fn ($item) =>
+                        $item['priority_status'] !== null
+                        || (
+                            $item['stock_kg'] > 0
+                            && $item['estimated_price_per_kg'] !== null
+                        )
                 )
                 ->reject(
                     fn ($item) => in_array(
@@ -108,12 +113,26 @@ class FishingAdvisoryController extends Controller
                         'fishing_zone' => null,
                         'season_name' => null,
                         'advisory_notes' =>
-                            'Analisis pasar sementara berdasarkan '
-                            . 'data penjualan dan stok. '
-                            . 'Status konservasi belum diverifikasi.',
+                            $item['priority_status'] === null
+                                ? 'Informasi produk tersedia. Belum ada '
+                                  . 'data penjualan yang cukup untuk '
+                                  . 'menentukan rekomendasi pasar. '
+                                  . 'Status konservasi belum diverifikasi.'
+                                : 'Analisis pasar sementara berdasarkan '
+                                  . 'data penjualan dan stok. '
+                                  . 'Status konservasi belum diverifikasi.',
                     ];
                 });
         }
+
+        // Pisahkan informasi produk yang belum dapat diklasifikasikan.
+        $unclassifiedCards = $automaticCards
+            ->filter(fn ($item) => $item['priority_status'] === null)
+            ->values();
+
+        $automaticCards = $automaticCards
+            ->filter(fn ($item) => $item['priority_status'] !== null)
+            ->values();
 
         $allCards = $savedCards->concat($automaticCards);
 
@@ -141,7 +160,9 @@ class FishingAdvisoryController extends Controller
             ],
 
             'availableZones' => $availableZones,
-            'hasData' => $allCards->isNotEmpty(),
+                        'unclassified' => $unclassifiedCards,
+            'hasData' => $allCards->isNotEmpty()
+                || $unclassifiedCards->isNotEmpty(),
         ]);
     }
 }

@@ -13,6 +13,10 @@ const props = defineProps({
             dibatasi: [],
         }),
     },
+    unclassified: {
+        type: Array,
+        default: () => [],
+    },
     filters: {
         type: Object,
         default: () => ({
@@ -342,6 +346,76 @@ function isAtRisk(status) {
                     </div>
                 </section>
             </div>
+
+            <!-- Informasi produk yang belum memiliki cukup data pasar -->
+            <section
+                v-if="unclassified.length > 0"
+                class="space-y-4"
+            >
+                <div>
+                    <h2 class="text-xl font-bold text-slate-800">
+                        Informasi Pasar — Data Belum Cukup
+                    </h2>
+                    <p class="mt-1 text-sm text-slate-500">
+                        Produk ikan yang tersedia di TangkapIN,
+                        tetapi belum dapat dikategorikan berdasarkan
+                        permintaan pasar.
+                    </p>
+                </div>
+
+                <div class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+                    <article
+                        v-for="item in unclassified"
+                        :key="item.advisory_id"
+                        class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+                    >
+                        <div class="flex flex-wrap items-start justify-between gap-2">
+                            <h3 class="text-lg font-bold text-slate-800">
+                                {{ item.species?.name ?? 'Spesies Ikan' }}
+                            </h3>
+                            <span class="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">
+                                Data Terbatas
+                            </span>
+                        </div>
+
+                        <div class="mt-4 space-y-3 text-sm text-slate-600">
+                            <div class="flex justify-between gap-3">
+                                <span>Estimasi Harga</span>
+                                <strong class="text-right text-slate-800">
+                                    {{ rupiah(item.estimated_price_per_kg) }}
+                                    <span v-if="item.estimated_price_per_kg != null">/kg</span>
+                                </strong>
+                            </div>
+
+                            <div class="flex justify-between gap-3">
+                                <span>Tren Permintaan</span>
+                                <strong class="text-right text-slate-800">
+                                    Belum tersedia
+                                </strong>
+                            </div>
+
+                            <div class="flex justify-between gap-3">
+                                <span>Estimasi Serapan</span>
+                                <strong class="text-right text-slate-800">
+                                    Belum tersedia
+                                </strong>
+                            </div>
+
+                            <div class="flex justify-between gap-3">
+                                <span>Keberlanjutan</span>
+                                <strong class="text-right text-slate-800">
+                                    {{ conservationLabel(item.sustainability_status) }}
+                                </strong>
+                            </div>
+                        </div>
+
+                        <p class="mt-4 rounded-lg bg-slate-50 p-3 text-sm leading-6 text-slate-600">
+                            Data penjualan belum cukup untuk menentukan
+                            prioritas penangkapan spesies ini.
+                        </p>
+                    </article>
+                </div>
+            </section>
 
             <!-- Informasi SDG 14 -->
             <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
