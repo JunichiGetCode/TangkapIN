@@ -5,28 +5,27 @@ namespace App\Services;
 use App\Models\FishSpecies;
 use App\Models\OrderItem;
 use App\Models\Product;
+use Carbon\Carbon;
 use Illuminate\Support\Collection;
 
 class FishingAdvisoryService
 {
     public function marketSummary(int $year, int $month): Collection
     {
-        // Penjualan dari pesanan lunas pada periode terpilih.
+        $start = Carbon::create($year, $month, 1)->startOfDay();
+        $end = $start->copy()->addMonth();
+        $previousStart = $start->copy()->subMonth();
+
+        // Hanya menghitung pesanan yang sudah lunas.
         $sales = OrderItem::query()
-            ->whereHas('order', function ($query) use ($year, $month) {
+            ->whereHas('order', function ($query) use ($previousStart, $end) {
                 $query->where('status', 'lunas')
-                    ->whereYear('created_at', $year)
-                    ->whereMonth('created_at', $month);
+                    ->where('created_at', '>=', $previousStart)
+                    ->where('created_at', '<', $end);
             })
-            ->with('product.catchRecord')
+            ->with(['order', 'product.catchRecord'])
             ->get();
 
-        $soldBySpecies = $sales
-            ->filter(fn ($item) => $item->product?->catchRecord?->species_id)
-            ->groupBy(fn ($item) => $item->product->catchRecord->species_id)
-            ->map(fn ($items) => (float) $items->sum('quantity_kg'));
-
-        // Produk aktif di etalase TangkapIN.
         $products = Product::query()
             ->published()
             ->with('catchRecord')
@@ -39,19 +38,42 @@ class FishingAdvisoryService
 
         return FishSpecies::query()
             ->get()
-            ->map(function ($species) use ($soldBySpecies, $productsBySpecies) {
+            ->map(function ($species) use (
+                $sales,
+                $productsBySpecies,
+                $start,
+                $end,
+                $previousStart
+            ) {
+                $speciesSales = $sales->filter(
+                    fn ($item) =>
+                        $item->product?->catchRecord?->species_id
+                        === $species->species_id
+                );
+
+                $currentSales = $speciesSales->filter(
+                    fn ($item) =>
+                        $item->order?->created_at >= $start
+                        && $item->order?->created_at < $end
+                );
+
+                $previousSales = $speciesSales->filter(
+                    fn ($item) =>
+                        $item->order?->created_at >= $previousStart
+                        && $item->order?->created_at < $start
+                );
+
+                $soldKg = (float) $currentSales->sum('quantity_kg');
+                $previousSoldKg = (float) $previousSales->sum('quantity_kg');
+
                 $speciesProducts = $productsBySpecies->get(
                     $species->species_id,
                     collect()
                 );
 
-                $soldKg = (float) (
-                    $soldBySpecies->get($species->species_id) ?? 0
-                );
-
                 $stockKg = (float) $speciesProducts->sum('stock_kg');
 
-                // Rata-rata harga produk aktif untuk spesies ini.
+                // Harga rata-rata produk aktif di TangkapIN.
                 $estimatedPrice = $speciesProducts->isNotEmpty()
                     ? round(
                         (float) $speciesProducts->avg('price_per_kg'),
@@ -59,12 +81,57 @@ class FishingAdvisoryService
                     )
                     : null;
 
+                // Tren hanya dihitung jika kedua bulan punya penjualan.
+                $demandTrend = null;
+
+                if ($soldKg > 0 && $previousSoldKg > 0) {
+                    $ratio = $soldKg / $previousSoldKg;
+
+                    if ($ratio > 1.15) {
+                        $demandTrend = 'naik';
+                    } elseif ($ratio < 0.85) {
+                        $demandTrend = 'turun';
+                    } else {
+                        $demandTrend = 'stabil';
+                    }
+                }
+
+                // Perkiraan waktu dari produk dibuat hingga pesanan dibuat.
+                // Bukan waktu pembayaran berhasil atau waktu stok habis.
+                $absorptionDays = $currentSales
+                    ->filter(
+                        fn ($item) =>
+                            $item->product?->created_at
+                            && $item->order?->created_at
+                    )
+                    ->map(function ($item) {
+                        $productDate = Carbon::parse(
+                            $item->product->created_at
+                        );
+
+                        $orderDate = Carbon::parse(
+                            $item->order->created_at
+                        );
+
+                        return max(
+                            0,
+                            $productDate->diffInDays($orderDate)
+                        );
+                    });
+
+                $averageAbsorption = $absorptionDays->isNotEmpty()
+                    ? round((float) $absorptionDays->avg(), 2)
+                    : null;
+
                 return [
                     'species_id' => $species->species_id,
                     'species_name' => $species->name,
                     'sold_kg' => $soldKg,
+                    'previous_sold_kg' => $previousSoldKg,
                     'stock_kg' => $stockKg,
                     'estimated_price_per_kg' => $estimatedPrice,
+                    'demand_trend' => $demandTrend,
+                    'avg_absorption_days' => $averageAbsorption,
                     'priority_status' => $this->classifyMarket(
                         $soldKg,
                         $stockKg
@@ -77,17 +144,16 @@ class FishingAdvisoryService
         float $soldKg,
         float $stockKg
     ): ?string {
-        // Belum ada data penjualan yang cukup.
+        // Belum ada bukti penjualan pada bulan terpilih.
         if ($soldKg <= 0) {
             return null;
         }
 
-        // Aturan sementara: penjualan tinggi, stok rendah.
+        // Aturan prototipe, belum tervalidasi secara bisnis.
         if ($soldKg >= 5 && $stockKg <= $soldKg / 2) {
             return 'rekomendasi_tinggi';
         }
 
-        // Aturan sementara: stok menumpuk.
         if ($stockKg >= $soldKg * 3) {
             return 'dibatasi';
         }

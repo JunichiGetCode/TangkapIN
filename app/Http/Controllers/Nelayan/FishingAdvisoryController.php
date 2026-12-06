@@ -13,7 +13,7 @@ class FishingAdvisoryController extends Controller
 {
     public function index(
         Request $request,
-        FishingAdvisoryService $advisoryService
+        FishingAdvisoryService $service
     ): Response {
         $validated = $request->validate([
             'month' => ['nullable', 'integer', 'between:1,12'],
@@ -23,28 +23,63 @@ class FishingAdvisoryController extends Controller
         $month = (int) ($validated['month'] ?? now()->month);
         $year = (int) ($validated['year'] ?? now()->year);
 
-        // Data analitik berdasarkan periode pilihan pengguna.
-        $marketSummary = $advisoryService->marketSummary($year, $month);
+        $marketSummary = $service->marketSummary($year, $month);
 
-        // Rekomendasi yang sudah tersimpan di database.
-        $advisories = FishingAdvisory::query()
+        $savedAdvisories = FishingAdvisory::query()
             ->with('species')
             ->forPeriod($year, $month)
             ->get();
 
+        $savedSpeciesIds = $savedAdvisories
+            ->pluck('species_id')
+            ->all();
+
+        $automaticAdvisories = $marketSummary
+            ->filter(fn ($item) => $item['priority_status'] !== null)
+            ->reject(
+                fn ($item) => in_array(
+                    $item['species_id'],
+                    $savedSpeciesIds,
+                    true
+                )
+            )
+            ->map(function ($item) {
+                return [
+                    'advisory_id' => 'auto-' . $item['species_id'],
+                    'species' => [
+                        'name' => $item['species_name'],
+                    ],
+                    'priority_status' => $item['priority_status'],
+                    'estimated_price_per_kg' =>
+                        $item['estimated_price_per_kg'],
+                    'avg_absorption_days' =>
+                        $item['avg_absorption_days'],
+                    'demand_trend' => $item['demand_trend'],
+                    'sustainability_status' => null,
+                    'advisory_notes' =>
+                        'Analisis pasar sementara. Waktu serapan '
+                        . 'merupakan estimasi dari tanggal produk '
+                        . 'dibuat hingga pesanan dibuat. '
+                        . 'Status konservasi belum diverifikasi.',
+                ];
+            });
+
+        $allAdvisories = $savedAdvisories
+            ->concat($automaticAdvisories);
+
         return Inertia::render('Nelayan/FishingAdvisory', [
-            'marketSummary' => $marketSummary,
+            'marketSummary' => $marketSummary->values(),
 
             'recommendations' => [
-                'tinggi' => $advisories
+                'tinggi' => $allAdvisories
                     ->where('priority_status', 'rekomendasi_tinggi')
                     ->values(),
 
-                'netral' => $advisories
+                'netral' => $allAdvisories
                     ->where('priority_status', 'netral')
                     ->values(),
 
-                'dibatasi' => $advisories
+                'dibatasi' => $allAdvisories
                     ->where('priority_status', 'dibatasi')
                     ->values(),
             ],
@@ -54,7 +89,7 @@ class FishingAdvisoryController extends Controller
                 'year' => $year,
             ],
 
-            'hasData' => $advisories->isNotEmpty(),
+            'hasData' => $allAdvisories->isNotEmpty(),
         ]);
     }
 }
