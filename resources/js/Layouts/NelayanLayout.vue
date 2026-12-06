@@ -48,6 +48,12 @@ const menuItems = [
         icon: 'pendapatan',
     },
     {
+    name: 'Rekomendasi Ikan',
+    route: 'nelayan.rekomendasi.index',
+    urlPrefix: '/nelayan/rekomendasi',
+    icon: 'rekomendasi',
+    },
+    {
         name: 'Profil Saya',
         route: 'profile.edit',
         urlPrefix: '/profile',
@@ -159,6 +165,22 @@ const isActive = (item) => {
                                 >
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                                 </svg>
+
+<!-- Rekomendasi Ikan Icon -->
+<svg
+    v-else-if="item.icon === 'rekomendasi'"
+    class="h-5 w-5 shrink-0"
+    fill="none"
+    stroke="currentColor"
+    viewBox="0 0 24 24"
+    stroke-width="1.8"
+>
+    <path
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        d="M6.5 12c2-3 5-5 9-5l5 5-5 5c-4 0-7-2-9-5Zm0 0L3 8v8l3.5-4ZM14 11h.01"
+    />
+</svg>
 
                                 <!-- Profil Saya Icon -->
                                 <svg

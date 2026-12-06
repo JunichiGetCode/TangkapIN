@@ -10,6 +10,7 @@ use App\Http\Controllers\Customer\CustomerCheckoutController;
 use App\Http\Controllers\Customer\KatalogController;
 use App\Http\Controllers\MidtransWebhookController;
 use App\Http\Controllers\Nelayan\NelayanDashboardController;
+use App\Http\Controllers\Nelayan\FishingAdvisoryController;
 use App\Http\Controllers\Nelayan\NelayanPendapatanController;
 use App\Http\Controllers\ProfileController;
 use Illuminate\Foundation\Application;
@@ -71,6 +72,9 @@ Route::middleware(['auth'])->prefix('nelayan')->name('nelayan.')->group(function
 
     // US-25 (TAN-61): Melihat rincian pendapatan nelayan
     Route::get('/pendapatan', [NelayanPendapatanController::class, 'index'])->name('pendapatan.index');
+
+    // US-34 (TAN-74): Rekomendasi Spesies dan Panduan Melaut
+Route::get('/rekomendasi', [FishingAdvisoryController::class, 'index'])->name('rekomendasi.index');
 });
 
 // =========================================================================
