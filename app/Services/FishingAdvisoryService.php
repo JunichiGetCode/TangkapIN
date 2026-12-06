@@ -11,6 +11,7 @@ class FishingAdvisoryService
 {
     public function marketSummary(int $year, int $month): Collection
     {
+        // Penjualan dari pesanan lunas pada periode terpilih.
         $sales = OrderItem::query()
             ->whereHas('order', function ($query) use ($year, $month) {
                 $query->where('status', 'lunas')
@@ -23,44 +24,70 @@ class FishingAdvisoryService
         $soldBySpecies = $sales
             ->filter(fn ($item) => $item->product?->catchRecord?->species_id)
             ->groupBy(fn ($item) => $item->product->catchRecord->species_id)
-            ->map(fn ($items) => $items->sum('quantity_kg'));
+            ->map(fn ($items) => (float) $items->sum('quantity_kg'));
 
+        // Produk aktif di etalase TangkapIN.
         $products = Product::query()
             ->published()
             ->with('catchRecord')
-            ->get();
+            ->get()
+            ->filter(fn ($product) => $product->catchRecord?->species_id);
 
-        $stockBySpecies = $products
-            ->filter(fn ($product) => $product->catchRecord?->species_id)
-            ->groupBy(fn ($product) => $product->catchRecord->species_id)
-            ->map(fn ($items) => $items->sum('stock_kg'));
+        $productsBySpecies = $products->groupBy(
+            fn ($product) => $product->catchRecord->species_id
+        );
 
         return FishSpecies::query()
             ->get()
-            ->map(function ($species) use ($soldBySpecies, $stockBySpecies) {
-                $soldKg = (float) ($soldBySpecies->get($species->species_id) ?? 0);
-                $stockKg = (float) ($stockBySpecies->get($species->species_id) ?? 0);
+            ->map(function ($species) use ($soldBySpecies, $productsBySpecies) {
+                $speciesProducts = $productsBySpecies->get(
+                    $species->species_id,
+                    collect()
+                );
+
+                $soldKg = (float) (
+                    $soldBySpecies->get($species->species_id) ?? 0
+                );
+
+                $stockKg = (float) $speciesProducts->sum('stock_kg');
+
+                // Rata-rata harga produk aktif untuk spesies ini.
+                $estimatedPrice = $speciesProducts->isNotEmpty()
+                    ? round(
+                        (float) $speciesProducts->avg('price_per_kg'),
+                        2
+                    )
+                    : null;
 
                 return [
                     'species_id' => $species->species_id,
                     'species_name' => $species->name,
                     'sold_kg' => $soldKg,
                     'stock_kg' => $stockKg,
-                    'priority_status' => $this->classifyMarket($soldKg, $stockKg),
+                    'estimated_price_per_kg' => $estimatedPrice,
+                    'priority_status' => $this->classifyMarket(
+                        $soldKg,
+                        $stockKg
+                    ),
                 ];
             });
     }
 
-    public function classifyMarket(float $soldKg, float $stockKg): ?string
-    {
+    public function classifyMarket(
+        float $soldKg,
+        float $stockKg
+    ): ?string {
+        // Belum ada data penjualan yang cukup.
         if ($soldKg <= 0) {
             return null;
         }
 
+        // Aturan sementara: penjualan tinggi, stok rendah.
         if ($soldKg >= 5 && $stockKg <= $soldKg / 2) {
             return 'rekomendasi_tinggi';
         }
 
+        // Aturan sementara: stok menumpuk.
         if ($stockKg >= $soldKg * 3) {
             return 'dibatasi';
         }
