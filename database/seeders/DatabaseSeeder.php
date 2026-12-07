@@ -4,6 +4,9 @@ namespace Database\Seeders;
 
 use App\Models\CatchRecord;
 use App\Models\FishSpecies;
+use App\Models\Order;
+use App\Models\OrderItem;
+use App\Models\Payment;
 use App\Models\Product;
 use App\Models\User;
 use Illuminate\Database\Seeder;
@@ -189,18 +192,112 @@ class DatabaseSeeder extends Seeder
         }
 
         // 4. Contoh Produk Siap Jual di Etalase (Products)
-        Product::create([
+        $productTuna = Product::create([
             'catch_id' => $catch1->catch_id,
             'price_per_kg' => 65000.00,
             'stock_kg' => 50.00,
             'is_published' => true,
         ]);
 
-        Product::create([
+        $productKakap = Product::create([
             'catch_id' => $catch2->catch_id,
             'price_per_kg' => 85000.00,
             'stock_kg' => 35.00,
             'is_published' => true,
         ]);
+
+        // 5. Contoh Data Pesanan (Orders, OrderItems, Payments) untuk Pengujian Admin & Customer
+        if (Order::count() === 0) {
+            $rani = User::where('email', 'rani.prameswari@email.com')->first() ?? $customer;
+            $bima = User::where('email', 'bima.santoso@email.com')->first() ?? $customer;
+
+            $seedOrders = [
+                [
+                    'customer' => $customer,
+                    'status' => 'menunggu_pembayaran',
+                    'shipping_address' => 'Jl. Pantai Indah No. 18, Kel. Pluit, Kec. Penjaringan, Jakarta Utara 14450',
+                    'hours_ago' => 2,
+                    'payment' => null,
+                    'items' => [
+                        ['product' => $productKakap, 'qty' => 2],
+                        ['product' => $productTuna, 'qty' => 3],
+                    ],
+                ],
+                [
+                    'customer' => $customer,
+                    'status' => 'lunas',
+                    'shipping_address' => 'Jl. Pantai Indah No. 18, Kel. Pluit, Kec. Penjaringan, Jakarta Utara 14450',
+                    'hours_ago' => 6,
+                    'payment' => ['type' => 'bank_transfer', 'status' => 'settlement'],
+                    'items' => [
+                        ['product' => $productTuna, 'qty' => 4],
+                    ],
+                ],
+                [
+                    'customer' => $rani,
+                    'status' => 'lunas',
+                    'shipping_address' => 'Jl. Kemang Raya No. 42, Kec. Mampang Prapatan, Jakarta Selatan 12730',
+                    'hours_ago' => 12,
+                    'payment' => ['type' => 'qris', 'status' => 'settlement'],
+                    'items' => [
+                        ['product' => $productKakap, 'qty' => 3],
+                    ],
+                ],
+                [
+                    'customer' => $customer,
+                    'status' => 'dikirim',
+                    'shipping_address' => 'Jl. Pantai Indah No. 18, Kel. Pluit, Kec. Penjaringan, Jakarta Utara 14450',
+                    'hours_ago' => 36,
+                    'payment' => ['type' => 'gopay', 'status' => 'settlement'],
+                    'items' => [
+                        ['product' => $productKakap, 'qty' => 2],
+                    ],
+                ],
+                [
+                    'customer' => $bima,
+                    'status' => 'dikirim',
+                    'shipping_address' => 'Jl. Diponegoro No. 105, Kota Semarang, Jawa Tengah 50241',
+                    'hours_ago' => 48,
+                    'payment' => ['type' => 'bank_transfer', 'status' => 'settlement'],
+                    'items' => [
+                        ['product' => $productTuna, 'qty' => 5],
+                    ],
+                ],
+            ];
+
+            foreach ($seedOrders as $seed) {
+                $totalAmount = collect($seed['items'])->sum(
+                    fn ($item) => (float) $item['product']->price_per_kg * (float) $item['qty']
+                );
+
+                $order = Order::create([
+                    'customer_id' => $seed['customer']->user_id,
+                    'total_amount' => $totalAmount,
+                    'shipping_address' => $seed['shipping_address'],
+                    'status' => $seed['status'],
+                ]);
+                $order->created_at = now()->subHours($seed['hours_ago']);
+                $order->updated_at = now()->subHours($seed['hours_ago']);
+                $order->save();
+
+                foreach ($seed['items'] as $item) {
+                    OrderItem::create([
+                        'order_id' => $order->order_id,
+                        'product_id' => $item['product']->product_id,
+                        'quantity_kg' => $item['qty'],
+                        'subtotal' => (float) $item['product']->price_per_kg * (float) $item['qty'],
+                    ]);
+                }
+
+                if ($seed['payment']) {
+                    Payment::create([
+                        'order_id' => $order->order_id,
+                        'payment_type' => $seed['payment']['type'],
+                        'status' => $seed['payment']['status'],
+                        'payload' => ['source' => 'seeder'],
+                    ]);
+                }
+            }
+        }
     }
 }

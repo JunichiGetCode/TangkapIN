@@ -23,6 +23,8 @@ const emit = defineEmits(['search']);
 const page = usePage();
 const isMobileSidebarOpen = ref(false);
 const searchInput = ref('');
+const showNotifications = ref(false);
+const notifications = computed(() => page.props.notifications || { count: 0, items: [] });
 
 const user = computed(() => page.props.auth?.user || {
     name: 'Customer',
@@ -317,27 +319,58 @@ const isItemActive = (item) => resolvedActiveMenu.value === item.key;
 
                 <!-- Right Controls: Notification + User Profile -->
                 <div class="flex shrink-0 items-center gap-3">
-                    <button
-                        type="button"
-                        aria-label="Lihat notifikasi"
-                        class="relative flex h-[44px] w-[44px] items-center justify-center rounded-full transition hover:bg-black/[0.04]"
-                    >
-                        <svg
-                            class="h-5 w-5 text-[#4A5F62]"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="1.8"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"
+                    <div class="relative">
+                        <button
+                            type="button"
+                            aria-label="Lihat notifikasi"
+                            @click="showNotifications = !showNotifications"
+                            class="relative flex h-[44px] w-[44px] items-center justify-center rounded-full transition hover:bg-black/[0.04]"
                         >
-                            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
-                            <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-                        </svg>
-                        <span
-                            class="absolute top-2 right-2.5 h-2 w-2 rounded-full border border-[#FBFAF8] bg-[#E7000B]"
-                        ></span>
-                    </button>
+                            <svg
+                                class="h-5 w-5 text-[#4A5F62]"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="1.8"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                            >
+                                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                                <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                            </svg>
+                            <span
+                                v-if="notifications.count > 0"
+                                class="absolute top-2 right-2.5 h-2 w-2 rounded-full border border-[#FBFAF8] bg-[#E7000B]"
+                            ></span>
+                        </button>
+
+                        <div
+                            v-if="showNotifications"
+                            class="absolute right-0 z-50 mt-2 w-72 overflow-hidden rounded-2xl border border-[#E4E0D8] bg-white shadow-xl"
+                        >
+                            <div class="border-b border-[#E4E0D8] bg-[#FBFAF8] px-4 py-3 text-[11px] font-bold text-[#14282B]">
+                                Pembaruan Status Pesanan
+                            </div>
+                            <div class="max-h-60 divide-y divide-[#F6F4F0] overflow-y-auto">
+                                <Link
+                                    v-for="item in notifications.items"
+                                    :key="item.order_id"
+                                    :href="resolveHref('customer.pesanan', '/pesanan')"
+                                    @click="showNotifications = false"
+                                    class="block px-4 py-3 transition hover:bg-[#FAF9F7]"
+                                >
+                                    <p class="text-[11px] font-bold text-[#09090B]">{{ item.title }}</p>
+                                    <p class="mt-0.5 text-[10px] text-[#4A5F62]">{{ item.subtitle }}</p>
+                                </Link>
+                                <div
+                                    v-if="notifications.items.length === 0"
+                                    class="px-4 py-6 text-center text-[11px] text-[#4A5F62]"
+                                >
+                                    Belum ada pembaruan pesanan terbaru.
+                                </div>
+                            </div>
+                        </div>
+                    </div>
 
                     <Link :href="route('profile.edit')" class="hidden items-center gap-2.5 sm:flex">
                         <div
