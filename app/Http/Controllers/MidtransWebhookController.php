@@ -22,7 +22,7 @@ class MidtransWebhookController extends Controller
         $grossAmount = (string) $request->input('gross_amount', '');
         $signatureKey = (string) $request->input('signature_key', '');
         $transactionStatus = (string) $request->input('transaction_status', '');
-        $fraudStatus = (string) $request->input('fraud_status', 'accept');
+        $fraudStatus = (string) ($request->input('fraud_status') ?? 'accept');
         $paymentType = $request->input('payment_type');
 
         $serverKey = (string) config('services.midtrans.server_key', '');

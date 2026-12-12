@@ -90,9 +90,11 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/checkout/{orderId}/snap-result', [CustomerCheckoutController::class, 'handleSnapResult'])->name('customer.checkout.snap-result');
     Route::post('/checkout/{orderId}/retry', [CustomerCheckoutController::class, 'retryPayment'])->name('customer.checkout.retry');
 
-    // Riwayat Pesanan Customer (terhubung dengan CustomerLayout & status logistik Admin)
+    // Riwayat & Detail Status Pesanan Customer (US-32)
     Route::get('/pesanan', [CustomerOrderController::class, 'index'])->name('customer.pesanan');
+    Route::get('/pesanan/{id}', [CustomerOrderController::class, 'show'])->name('customer.pesanan.show');
     Route::get('/customer/pesanan', [CustomerOrderController::class, 'index'])->name('customer.pesanan.index');
+    Route::get('/customer/pesanan/{id}', [CustomerOrderController::class, 'show'])->name('customer.pesanan.detail');
 });
 
 // Endpoint Webhook Resmi Midtrans Sandbox (Server-to-Server)

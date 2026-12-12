@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch } from 'vue';
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
 import AdminLayout from '@/Layouts/AdminLayout.vue';
 
@@ -7,6 +7,10 @@ const props = defineProps({
     orders: {
         type: Array,
         default: () => [],
+    },
+    latestLunasOrder: {
+        type: Object,
+        default: null,
     },
     counts: {
         type: Object,
@@ -48,6 +52,17 @@ const currentTab = ref(props.filters.status || 'all');
 const searchQuery = ref(props.filters.search || '');
 const previewEmpty = ref(false);
 let searchDebounce = null;
+let webhookPollInterval = null;
+
+// Sinkronkan tab & pencarian apabila navigasi berasal dari dropdown notifikasi atau URL query
+watch(
+    () => props.filters,
+    (newFilters) => {
+        currentTab.value = newFilters?.status || 'all';
+        searchQuery.value = newFilters?.search || '';
+    },
+    { deep: true }
+);
 
 const applyFilters = () => {
     router.get(
@@ -89,11 +104,38 @@ const hasActiveFilter = computed(() => currentTab.value !== 'all' || searchQuery
 const displayedOrders = computed(() => (previewEmpty.value ? [] : props.orders));
 
 // Pesanan lunas terbaru untuk banner notifikasi (AC 3)
-const latestLunasOrder = computed(() => {
+const bannerLunasOrder = computed(() => {
+    if (props.latestLunasOrder) return props.latestLunasOrder;
     const fromList = props.orders.find((o) => o.status === 'lunas');
     if (fromList) return fromList;
     const fromNotif = page.props.notifications?.items?.[0];
     return fromNotif ? { order_code: fromNotif.order_code } : null;
+});
+
+const handleBannerAction = () => {
+    if (currentTab.value === 'lunas' && props.latestLunasOrder) {
+        openDetailModal(props.latestLunasOrder);
+        return;
+    }
+    switchTab('lunas');
+};
+
+const emptyStateDescription = computed(() => {
+    if (previewEmpty.value) {
+        return 'Ini adalah pratinjau tampilan saat belum ada pesanan masuk pada kategori yang dipilih.';
+    }
+    if (searchQuery.value.trim() !== '') {
+        return `Tidak ditemukan pesanan untuk pencarian "${searchQuery.value.trim()}".`;
+    }
+    const labelMap = {
+        menunggu_pembayaran: 'Menunggu Pembayaran',
+        lunas: 'Lunas',
+        dikirim: 'Dikirim',
+    };
+    if (currentTab.value !== 'all' && labelMap[currentTab.value]) {
+        return `Belum ada pesanan berstatus ${labelMap[currentTab.value]} saat ini.`;
+    }
+    return 'Belum ada pesanan masuk dari Customer saat ini.';
 });
 
 // Tab sesuai AC 2 + style Mockup
@@ -193,12 +235,46 @@ const confirmMarkAsShipped = () => {
         }
     );
 };
+
+// Tutup modal dengan tombol Escape & auto-sync berkala untuk pembaruan Webhook Midtrans (AC 3)
+const handleKeydown = (event) => {
+    if (event.key !== 'Escape') return;
+    if (isShipConfirmOpen.value) {
+        closeShipConfirmModal();
+    } else if (isDetailModalOpen.value) {
+        closeDetailModal();
+    }
+};
+
+onMounted(() => {
+    window.addEventListener('keydown', handleKeydown);
+    webhookPollInterval = setInterval(() => {
+        if (
+            document.visibilityState === 'visible' &&
+            !isDetailModalOpen.value &&
+            !isShipConfirmOpen.value &&
+            !isUpdatingShipping.value
+        ) {
+            router.reload({
+                only: ['orders', 'latestLunasOrder', 'counts', 'notifications'],
+                preserveScroll: true,
+                preserveState: true,
+            });
+        }
+    }, 15000);
+});
+
+onUnmounted(() => {
+    window.removeEventListener('keydown', handleKeydown);
+    if (searchDebounce) clearTimeout(searchDebounce);
+    if (webhookPollInterval) clearInterval(webhookPollInterval);
+});
 </script>
 
 <template>
     <Head title="Pesanan & Logistik TangkapIN" />
 
-    <AdminLayout activeMenu="pesanan">
+    <AdminLayout activeMenu="pesanan" :showHeaderSearch="false">
         <!-- Breadcrumb Header sesuai Mockup -->
         <template #header-title>
             <div class="flex items-center gap-2 text-[11px] font-bold text-[#4A5F62]">
@@ -294,14 +370,14 @@ const confirmMarkAsShipped = () => {
                                 {{ counts.lunas }} pesanan baru berstatus Lunas
                             </p>
                             <p class="mt-0.5 text-[9px] font-normal leading-3 text-[#42664D]">
-                                {{ latestLunasOrder ? `Pesanan ${latestLunasOrder.order_code} siap diproses oleh tim logistik.` : 'Pesanan lunas via Midtrans siap diproses oleh tim logistik.' }}
+                                {{ bannerLunasOrder ? `Pesanan ${bannerLunasOrder.order_code} siap diproses oleh tim logistik.` : 'Pesanan lunas via Midtrans siap diproses oleh tim logistik.' }}
                             </p>
                         </div>
                     </div>
 
                     <button
                         type="button"
-                        @click="switchTab('lunas')"
+                        @click="handleBannerAction"
                         class="flex h-10 shrink-0 items-center justify-center rounded-xl px-3 text-[10px] font-extrabold text-[#14532D] transition hover:bg-[#D3F0DC]"
                     >
                         Lihat Pesanan
@@ -422,26 +498,26 @@ const confirmMarkAsShipped = () => {
                                 </td>
 
                                 <!-- Kolom 3: Total -->
-                                <td class="h-[67px] px-[17px]">
+                                <td class="h-[67px] whitespace-nowrap px-[17px]">
                                     <span class="text-[10px] font-extrabold leading-[14px] text-[#14282B]">
                                         {{ order.total_formatted }}
                                     </span>
                                 </td>
 
                                 <!-- Kolom 4: Status Badge -->
-                                <td class="h-[67px] px-[17px]">
+                                <td class="h-[67px] whitespace-nowrap px-[17px]">
                                     <span
-                                        class="inline-flex h-[27px] items-center gap-1.5 rounded-full px-2.5 text-[8px] font-extrabold"
+                                        class="inline-flex h-[27px] items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[8px] font-extrabold"
                                         :class="statusBadgeClass(order.status)"
                                     >
-                                        <span class="h-[5px] w-[5px] rounded-full" :class="statusDotClass(order.status)"></span>
+                                        <span class="h-[5px] w-[5px] shrink-0 rounded-full" :class="statusDotClass(order.status)"></span>
                                         <span>{{ order.status_label }}</span>
                                     </span>
                                 </td>
 
                                 <!-- Kolom 5: Pembayaran -->
-                                <td class="h-[67px] px-[17px]">
-                                    <div class="inline-flex items-center gap-1.5 text-[9px] font-bold" :class="paymentTextClass(order.status)">
+                                <td class="h-[67px] whitespace-nowrap px-[17px]">
+                                    <div class="inline-flex items-center gap-1.5 whitespace-nowrap text-[9px] font-bold" :class="paymentTextClass(order.status)">
                                         <svg
                                             v-if="order.status === 'lunas' || order.status === 'dikirim'"
                                             class="h-[13px] w-[13px] shrink-0"
@@ -480,12 +556,12 @@ const confirmMarkAsShipped = () => {
                                 </td>
 
                                 <!-- Kolom 6: Aksi (Lihat Detail + Tandai Dikirim untuk Lunas) -->
-                                <td class="h-[67px] px-[17px]">
+                                <td class="h-[67px] whitespace-nowrap px-[17px]">
                                     <div class="flex items-center gap-2">
                                         <button
                                             type="button"
                                             @click="openDetailModal(order)"
-                                            class="inline-flex h-[37px] items-center gap-1.5 rounded-full border border-[#E4E0D8] bg-white px-[11px] text-[9px] font-extrabold text-[#0F2F33] transition hover:border-[#0F2F33] hover:bg-[#FAF9F7] active:scale-95"
+                                            class="inline-flex h-[37px] items-center gap-1.5 whitespace-nowrap rounded-full border border-[#E4E0D8] bg-white px-[11px] text-[9px] font-extrabold text-[#0F2F33] transition hover:border-[#0F2F33] hover:bg-[#FAF9F7] active:scale-95"
                                         >
                                             <svg class="h-4 w-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
                                                 <path stroke-linecap="round" stroke-linejoin="round" d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" />
@@ -498,7 +574,7 @@ const confirmMarkAsShipped = () => {
                                             v-if="order.status === 'lunas'"
                                             type="button"
                                             @click="openShipConfirmModal(order)"
-                                            class="inline-flex h-[37px] items-center gap-1.5 rounded-full bg-[#C2410C] px-3 text-[9px] font-extrabold text-white shadow-xs transition hover:bg-[#a83709] active:scale-95"
+                                            class="inline-flex h-[37px] items-center gap-1.5 whitespace-nowrap rounded-full bg-[#C2410C] px-3 text-[9px] font-extrabold text-white shadow-xs transition hover:bg-[#a83709] active:scale-95"
                                         >
                                             <span>Tandai Dikirim</span>
                                         </button>
@@ -522,7 +598,7 @@ const confirmMarkAsShipped = () => {
                                             Daftar pesanan masih kosong
                                         </p>
                                         <p class="mt-1 text-[10px] leading-relaxed text-[#4A5F62]">
-                                            Belum ada pesanan masuk pada kategori atau pencarian yang dipilih.
+                                            {{ emptyStateDescription }}
                                         </p>
                                         <button
                                             v-if="previewEmpty || hasActiveFilter"
@@ -617,9 +693,17 @@ const confirmMarkAsShipped = () => {
                                     {{ selectedOrder.customer_email }}
                                 </p>
                                 <div class="mt-3 border-t border-[#E4E0D8] pt-2.5 text-[10px] text-[#4A5F62]">
-                                    <span class="font-bold text-[#14282B]">Pembayaran:</span>
-                                    {{ selectedOrder.payment_label }}
-                                    <span v-if="selectedOrder.payment?.payment_type"> ({{ selectedOrder.payment.payment_type }})</span>
+                                    <div>
+                                        <span class="font-bold text-[#14282B]">Pembayaran:</span>
+                                        {{ selectedOrder.payment_label }}
+                                        <span v-if="selectedOrder.payment?.payment_type"> ({{ selectedOrder.payment.payment_type }})</span>
+                                    </div>
+                                    <p
+                                        v-if="selectedOrder.payment?.updated_at_formatted && selectedOrder.payment.updated_at_formatted !== '-'"
+                                        class="mt-1 text-[9px] text-[#4A5F62]"
+                                    >
+                                        Terverifikasi pada {{ selectedOrder.payment.updated_at_formatted }}
+                                    </p>
                                 </div>
                             </div>
 
@@ -651,7 +735,12 @@ const confirmMarkAsShipped = () => {
                                     <tbody class="divide-y divide-[#E4E0D8]">
                                         <tr v-for="item in selectedOrder.items" :key="item.order_item_id">
                                             <td class="px-4 py-3 text-[11px] font-bold text-[#14282B]">
-                                                {{ item.species_name }}
+                                                <div class="flex items-center gap-2.5">
+                                                    <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#E4EDED] text-[8px] font-extrabold text-[#0F2F33]">
+                                                        {{ item.initials }}
+                                                    </span>
+                                                    <span>{{ item.species_name }}</span>
+                                                </div>
                                             </td>
                                             <td class="px-4 py-3 text-right text-[10px] font-semibold text-[#4A5F62]">
                                                 {{ item.quantity_formatted }}

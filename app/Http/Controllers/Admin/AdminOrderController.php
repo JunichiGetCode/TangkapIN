@@ -32,7 +32,7 @@ class AdminOrderController extends Controller
         }
 
         if ($search !== '') {
-            $cleanCode = ltrim(str_ireplace('#TKP-', '', $search), '#');
+            $cleanCode = ltrim(str_ireplace(['#TKP-', '#GTK-'], '', $search), '#');
             $query->where(function ($q) use ($search, $cleanCode) {
                 $q->whereHas('customer', function ($cq) use ($search) {
                     $cq->where('name', 'like', "%{$search}%")
@@ -45,6 +45,16 @@ class AdminOrderController extends Controller
             ->map(fn (Order $order) => $order->toOrderSummary())
             ->values();
 
+        $latestLunasModel = Order::with([
+            'customer:user_id,name,email',
+            'items.product.catchRecord.species:species_id,name',
+            'payment',
+        ])
+            ->where('status', 'lunas')
+            ->orderByDesc('updated_at')
+            ->orderByDesc('created_at')
+            ->first();
+
         $counts = [
             'all' => Order::count(),
             'menunggu_pembayaran' => Order::where('status', 'menunggu_pembayaran')->count(),
@@ -54,6 +64,7 @@ class AdminOrderController extends Controller
 
         return Inertia::render('Admin/Pesanan/Index', [
             'orders' => $orders,
+            'latestLunasOrder' => $latestLunasModel?->toOrderSummary(),
             'counts' => $counts,
             'filters' => [
                 'status' => $statusFilter,

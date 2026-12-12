@@ -67,6 +67,19 @@ class Order extends Model
     }
 
     /**
+     * Format nomor invoice konsisten untuk halaman detail pesanan & checkout.
+     */
+    public function getInvoiceNumberAttribute(): string
+    {
+        $clean = strtoupper(str_replace('-', '', (string) $this->order_id));
+        $year = $this->created_at
+            ? Carbon::parse($this->created_at)->timezone('Asia/Jakarta')->format('Y')
+            : now('Asia/Jakarta')->format('Y');
+
+        return sprintf('INV/GTK/%s/%s', $year, str_pad(substr($clean, -4), 4, '0', STR_PAD_LEFT));
+    }
+
+    /**
      * Label status pesanan dalam bahasa Indonesia.
      */
     public function getStatusLabelAttribute(): string
@@ -117,6 +130,7 @@ class Order extends Model
         $shippingFee = $totalAmount > $subtotalProduk ? round($totalAmount - $subtotalProduk, 2) : 0.0;
 
         $paymentStatus = $this->relationLoaded('payment') ? $this->payment?->status : null;
+        $paymentType = $this->relationLoaded('payment') ? $this->payment?->payment_type : null;
         $paymentLabel = match (true) {
             in_array($this->status, ['lunas', 'dikirim'], true) && $paymentStatus === 'capture' => 'Midtrans Capture',
             in_array($this->status, ['lunas', 'dikirim'], true) => 'Midtrans Settlement',
@@ -127,6 +141,7 @@ class Order extends Model
         return [
             'order_id' => $this->order_id,
             'order_code' => $this->order_code,
+            'invoice_number' => $this->invoice_number,
             'customer_id' => $this->customer_id,
             'customer_name' => $customerName,
             'customer_email' => $this->customer?->email ?? '-',
@@ -138,9 +153,11 @@ class Order extends Model
             'total_amount' => $totalAmount,
             'total_formatted' => 'Rp' . number_format($totalAmount, 0, ',', '.'),
             'shipping_address' => $this->shipping_address,
+            'shipping_details' => self::parseShippingDetails((string) $this->shipping_address, $customerName),
             'status' => $this->status,
             'status_label' => $this->status_label,
             'payment_label' => $paymentLabel,
+            'payment_method_label' => self::formatPaymentMethodLabel($paymentType),
             'created_at' => $this->created_at?->toIso8601String(),
             'created_at_formatted' => $createdAt,
             'created_at_short' => $createdAtShort,
@@ -154,6 +171,59 @@ class Order extends Model
                     : '-',
             ] : null,
         ];
+    }
+
+    /**
+     * Memisahkan nama penerima, telepon, alamat lengkap, dan catatan dari kolom shipping_address.
+     */
+    public static function parseShippingDetails(string $rawAddress, string $fallbackRecipient): array
+    {
+        $recipient = $fallbackRecipient;
+        $phone = '-';
+        $address = trim($rawAddress);
+        $notes = null;
+
+        if (str_contains($address, ' | Catatan:')) {
+            [$address, $notesPart] = explode(' | Catatan:', $address, 2);
+            $address = trim($address);
+            $notes = trim($notesPart) !== '' ? trim($notesPart) : null;
+        }
+
+        // Format checkout: "Nama Penerima (0812...) — Jl. Alamat..."
+        if (preg_match('/^(.+?)\s*\(([^)]+)\)\s*[—–-]\s*(.+)$/u', $address, $matches)) {
+            $recipient = trim($matches[1]) ?: $fallbackRecipient;
+            $phone = trim($matches[2]) ?: '-';
+            $address = trim($matches[3]);
+        }
+
+        return [
+            'recipient_name' => $recipient,
+            'recipient_phone' => $phone,
+            'address' => $address !== '' ? $address : '-',
+            'notes' => $notes,
+        ];
+    }
+
+    /**
+     * Format nama metode pembayaran Midtrans agar mudah dibaca Customer.
+     */
+    public static function formatPaymentMethodLabel(?string $paymentType): string
+    {
+        if (! $paymentType) {
+            return 'Midtrans';
+        }
+
+        return match (strtolower(trim($paymentType))) {
+            'bank_transfer' => 'Midtrans (Bank Transfer)',
+            'qris' => 'Midtrans (QRIS)',
+            'gopay' => 'Midtrans (GoPay)',
+            'shopeepay' => 'Midtrans (ShopeePay)',
+            'credit_card' => 'Midtrans (Kartu Kredit)',
+            'cstore' => 'Midtrans (Gerai Retail)',
+            'echannel' => 'Midtrans (Mandiri Bill)',
+            'midtrans', 'midtrans_sandbox' => 'Midtrans',
+            default => 'Midtrans (' . ucwords(str_replace('_', ' ', $paymentType)) . ')',
+        };
     }
 
     /**

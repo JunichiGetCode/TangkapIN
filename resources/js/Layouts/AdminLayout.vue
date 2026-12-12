@@ -1,6 +1,6 @@
 <script setup>
 import { Link, usePage } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import BrandLogo from '@/Components/BrandLogo.vue';
 
 const props = defineProps({
@@ -8,11 +8,34 @@ const props = defineProps({
         type: String,
         default: null,
     },
+    showHeaderSearch: {
+        type: Boolean,
+        default: true,
+    },
 });
 
 const page = usePage();
 const showNotifications = ref(false);
+const notificationMenuRef = ref(null);
 const notifications = computed(() => page.props.notifications || { count: 0, items: [] });
+
+const handleClickOutside = (event) => {
+    if (
+        showNotifications.value &&
+        notificationMenuRef.value &&
+        !notificationMenuRef.value.contains(event.target)
+    ) {
+        showNotifications.value = false;
+    }
+};
+
+onMounted(() => {
+    document.addEventListener('click', handleClickOutside);
+});
+
+onUnmounted(() => {
+    document.removeEventListener('click', handleClickOutside);
+});
 
 const user = computed(() => page.props.auth?.user || {
     name: 'Andi Rahman',
@@ -251,7 +274,7 @@ const isActive = (item) => {
                 <!-- Right controls: Search + Notifications + Profile -->
                 <div class="flex items-center gap-3.5">
                     <!-- Search Input -->
-                    <div class="relative flex items-center">
+                    <div v-if="showHeaderSearch" class="relative flex items-center">
                         <svg
                             class="absolute left-3.5 h-[18px] w-[18px] text-[#738587]"
                             fill="none"
@@ -272,7 +295,7 @@ const isActive = (item) => {
                     </div>
 
                     <!-- Notification Button & Dropdown -->
-                    <div class="relative">
+                    <div ref="notificationMenuRef" class="relative">
                         <button
                             type="button"
                             aria-label="Lihat notifikasi"
