@@ -67,4 +67,26 @@ class CustomerOrderController extends Controller
             ],
         ]);
     }
+
+    /**
+     * Menampilkan halaman Detail & Pelacakan Status Pesanan milik Customer (US-32 AC 2 & AC 3).
+     */
+    public function show(Request $request, string $id): Response
+    {
+        $user = $request->user();
+        abort_unless($user && $user->role === 'customer', 403, 'Akses khusus Customer.');
+
+        $order = Order::with([
+            'customer:user_id,name,email',
+            'items.product.catchRecord.species:species_id,name',
+            'payment',
+        ])
+            ->where('order_id', $id)
+            ->where('customer_id', $user->user_id)
+            ->firstOrFail();
+
+        return Inertia::render('Customer/Pesanan/Show', [
+            'order' => $order->toOrderSummary(),
+        ]);
+    }
 }

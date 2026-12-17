@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
 import BrandLogo from '@/Components/BrandLogo.vue';
 
@@ -16,15 +16,47 @@ const props = defineProps({
         type: String,
         default: 'Apa yang mau dicari ...',
     },
+    initialSearch: {
+        type: String,
+        default: '',
+    },
 });
 
 const emit = defineEmits(['search']);
 
 const page = usePage();
 const isMobileSidebarOpen = ref(false);
-const searchInput = ref('');
+const searchInput = ref(props.initialSearch || '');
 const showNotifications = ref(false);
+const notificationMenuRef = ref(null);
 const notifications = computed(() => page.props.notifications || { count: 0, items: [] });
+
+watch(
+    () => props.initialSearch,
+    (value) => {
+        if ((value || '') !== searchInput.value) {
+            searchInput.value = value || '';
+        }
+    }
+);
+
+const handleClickOutside = (event) => {
+    if (
+        showNotifications.value &&
+        notificationMenuRef.value &&
+        !notificationMenuRef.value.contains(event.target)
+    ) {
+        showNotifications.value = false;
+    }
+};
+
+onMounted(() => {
+    document.addEventListener('click', handleClickOutside);
+});
+
+onUnmounted(() => {
+    document.removeEventListener('click', handleClickOutside);
+});
 
 const user = computed(() => page.props.auth?.user || {
     name: 'Customer',
@@ -88,10 +120,28 @@ const resolvedActiveMenu = computed(() => {
     if (path === '/katalog' || path.startsWith('/katalog/')) return 'katalog';
     if (path === '/cart' || path.startsWith('/cart/')) return 'keranjang';
     if (path === '/checkout' || path.startsWith('/checkout/')) return 'keranjang';
-    if (path === '/pesanan' || path.startsWith('/pesanan/')) return 'pesanan';
+    if (
+        path === '/pesanan' ||
+        path.startsWith('/pesanan/') ||
+        path === '/customer/pesanan' ||
+        path.startsWith('/customer/pesanan/')
+    ) {
+        return 'pesanan';
+    }
     if (path === '/dashboard' || path === '/beranda') return 'beranda';
     return props.activeMenu;
 });
+
+const orderNotificationHref = (orderId) => {
+    try {
+        if (typeof route === 'function' && route().has('customer.pesanan.show')) {
+            return route('customer.pesanan.show', orderId);
+        }
+    } catch {
+        // fallback
+    }
+    return `/pesanan/${orderId}`;
+};
 
 const isItemActive = (item) => resolvedActiveMenu.value === item.key;
 </script>
@@ -319,7 +369,7 @@ const isItemActive = (item) => resolvedActiveMenu.value === item.key;
 
                 <!-- Right Controls: Notification + User Profile -->
                 <div class="flex shrink-0 items-center gap-3">
-                    <div class="relative">
+                    <div ref="notificationMenuRef" class="relative">
                         <button
                             type="button"
                             aria-label="Lihat notifikasi"
@@ -355,7 +405,7 @@ const isItemActive = (item) => resolvedActiveMenu.value === item.key;
                                 <Link
                                     v-for="item in notifications.items"
                                     :key="item.order_id"
-                                    :href="resolveHref('customer.pesanan', '/pesanan')"
+                                    :href="orderNotificationHref(item.order_id)"
                                     @click="showNotifications = false"
                                     class="block px-4 py-3 transition hover:bg-[#FAF9F7]"
                                 >

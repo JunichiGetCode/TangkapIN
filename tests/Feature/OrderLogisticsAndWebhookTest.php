@@ -239,4 +239,55 @@ class OrderLogisticsAndWebhookTest extends TestCase
                 ->has('orders', 0)
             );
     }
+
+    public function test_latest_lunas_order_banner_prop_persists_across_status_tabs(): void
+    {
+        $lunasOrder = $this->createOrderFor($this->customer, 'lunas', 60);
+        $this->createOrderFor($this->otherCustomer, 'dikirim', 10);
+
+        $this->actingAs($this->admin)
+            ->get('/admin/pesanan?status=dikirim')
+            ->assertStatus(200)
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('orders', 1)
+                ->where('counts.lunas', 1)
+                ->where('latestLunasOrder.order_id', $lunasOrder->order_id)
+                ->where('latestLunasOrder.customer_name', 'Rani Prameswari')
+            );
+    }
+
+    public function test_midtrans_webhook_handles_null_fraud_status_capture_and_is_idempotent(): void
+    {
+        $order = $this->createOrderFor($this->customer, 'menunggu_pembayaran');
+        $statusCode = '200';
+        $grossAmount = '170000.00';
+        $serverKey = 'SB-Mid-server-TESTKEY123';
+        $validSignature = hash('sha512', $order->order_id . $statusCode . $grossAmount . $serverKey);
+
+        $this->postJson('/api/midtrans/webhook', [
+            'order_id' => $order->order_id,
+            'status_code' => $statusCode,
+            'gross_amount' => $grossAmount,
+            'transaction_status' => 'capture',
+            'payment_type' => 'credit_card',
+            'fraud_status' => null,
+            'signature_key' => $validSignature,
+        ])->assertStatus(200);
+
+        $this->assertEquals('lunas', $order->fresh()->status);
+
+        // Tandai dikirim lalu kirim ulang webhook settlement -> status harus tetap dikirim
+        $order->update(['status' => 'dikirim']);
+
+        $this->postJson('/api/midtrans/webhook', [
+            'order_id' => $order->order_id,
+            'status_code' => $statusCode,
+            'gross_amount' => $grossAmount,
+            'transaction_status' => 'settlement',
+            'payment_type' => 'credit_card',
+            'signature_key' => $validSignature,
+        ])->assertStatus(200);
+
+        $this->assertEquals('dikirim', $order->fresh()->status);
+    }
 }
