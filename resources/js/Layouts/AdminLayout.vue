@@ -1,15 +1,41 @@
 <script setup>
 import { Link, usePage } from '@inertiajs/vue3';
-import { computed } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
+import BrandLogo from '@/Components/BrandLogo.vue';
 
 const props = defineProps({
     activeMenu: {
         type: String,
         default: null,
     },
+    showHeaderSearch: {
+        type: Boolean,
+        default: true,
+    },
 });
 
 const page = usePage();
+const showNotifications = ref(false);
+const notificationMenuRef = ref(null);
+const notifications = computed(() => page.props.notifications || { count: 0, items: [] });
+
+const handleClickOutside = (event) => {
+    if (
+        showNotifications.value &&
+        notificationMenuRef.value &&
+        !notificationMenuRef.value.contains(event.target)
+    ) {
+        showNotifications.value = false;
+    }
+};
+
+onMounted(() => {
+    document.addEventListener('click', handleClickOutside);
+});
+
+onUnmounted(() => {
+    document.removeEventListener('click', handleClickOutside);
+});
 
 const user = computed(() => page.props.auth?.user || {
     name: 'Andi Rahman',
@@ -30,7 +56,7 @@ const menuItems = [
     { name: 'Dashboard',          route: 'admin.dashboard',           urlPrefix: '/admin/dashboard',   icon: 'dashboard' },
     { name: 'Data Panen',         route: 'admin.panen.index',         urlPrefix: '/admin/data-panen',  icon: 'panen'     },
     { name: 'Etalase',            route: 'admin.products.index',      urlPrefix: '/admin/etalase',     icon: 'etalase'   },
-    { name: 'Pesanan & Logistik', route: 'admin.dashboard',           urlPrefix: '/admin/pesanan',     icon: 'pesanan'   },
+    { name: 'Pesanan & Logistik', route: 'admin.pesanan.index',       urlPrefix: '/admin/pesanan',     icon: 'pesanan'   },
     { name: 'Evaluasi Ekonomi',   route: 'admin.dashboard',           urlPrefix: '/admin/evaluasi',    icon: 'evaluasi'  },
     { name: 'Master Data',        route: 'admin.master-data.spesies', urlPrefix: '/admin/master-data', icon: 'master'    },
     { name: 'Pengguna',           route: 'admin.pengguna.index',      urlPrefix: '/admin/pengguna',    icon: 'pengguna'  },
@@ -53,13 +79,12 @@ const isActive = (item) => {
         >
             <div>
                 <!-- Brand Header -->
-                <div class="flex flex-col items-start px-7 pt-7 pb-6">
-                    <div class="flex items-center gap-1.5">
-                        <span class="text-2xl font-extrabold tracking-tight text-white">Tangkap</span>
-                        <span class="text-2xl font-extrabold tracking-tight text-[#C2410C]">IN</span>
-                    </div>
+                <div class="flex flex-col items-start px-6 pt-7 pb-6">
+                    <Link :href="route('admin.dashboard')" class="inline-flex items-center">
+                        <BrandLogo variant="dark" size="md" />
+                    </Link>
                     <span
-                        class="mt-1 text-[10px] font-bold tracking-[0.18em] text-[#849395] uppercase"
+                        class="mt-2 text-[10px] font-bold tracking-[0.18em] text-[#849395] uppercase"
                     >
                         ADMIN HOMEPAGE
                     </span>
@@ -249,7 +274,7 @@ const isActive = (item) => {
                 <!-- Right controls: Search + Notifications + Profile -->
                 <div class="flex items-center gap-3.5">
                     <!-- Search Input -->
-                    <div class="relative flex items-center">
+                    <div v-if="showHeaderSearch" class="relative flex items-center">
                         <svg
                             class="absolute left-3.5 h-[18px] w-[18px] text-[#738587]"
                             fill="none"
@@ -269,28 +294,71 @@ const isActive = (item) => {
                         />
                     </div>
 
-                    <!-- Notification Button -->
-                    <button
-                        type="button"
-                        aria-label="Lihat notifikasi"
-                        class="relative flex h-[44px] w-[44px] items-center justify-center rounded-full border border-[#E4E0D8] bg-white transition hover:bg-gray-50"
-                    >
-                        <svg
-                            class="h-5 w-5 text-[#4A5F62]"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="2"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"
-                            viewBox="0 0 24 24"
+                    <!-- Notification Button & Dropdown -->
+                    <div ref="notificationMenuRef" class="relative">
+                        <button
+                            type="button"
+                            aria-label="Lihat notifikasi"
+                            @click="showNotifications = !showNotifications"
+                            class="relative flex h-[44px] w-[44px] items-center justify-center rounded-full border border-[#E4E0D8] bg-white transition hover:bg-gray-50"
                         >
-                            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
-                            <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-                        </svg>
-                        <span
-                            class="absolute top-2.5 right-2.5 h-2 w-2 rounded-full border border-[#FBFAF8] bg-[#C83223]"
-                        ></span>
-                    </button>
+                            <svg
+                                class="h-5 w-5 text-[#4A5F62]"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="2"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                                viewBox="0 0 24 24"
+                            >
+                                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                                <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                            </svg>
+                            <span
+                                v-if="notifications.count > 0"
+                                class="absolute top-2.5 right-2.5 h-2 w-2 rounded-full border border-[#FBFAF8] bg-[#C83223]"
+                            ></span>
+                        </button>
+
+                        <div
+                            v-if="showNotifications"
+                            class="absolute right-0 z-50 mt-2 w-80 overflow-hidden rounded-2xl border border-[#E4E0D8] bg-white shadow-xl"
+                        >
+                            <div class="flex items-center justify-between border-b border-[#E4E0D8] bg-[#FBFAF8] px-4 py-3">
+                                <span class="text-[11px] font-extrabold text-[#14282B]">
+                                    Notifikasi Pesanan Lunas
+                                </span>
+                                <span class="rounded-full bg-[#D3F0DC] px-2 py-0.5 text-[9px] font-extrabold text-[#14532D]">
+                                    {{ notifications.count }} Lunas
+                                </span>
+                            </div>
+                            <div class="max-h-64 divide-y divide-[#F3F2EE] overflow-y-auto">
+                                <Link
+                                    v-for="item in notifications.items"
+                                    :key="item.order_id"
+                                    :href="route('admin.pesanan.index', { status: 'lunas' })"
+                                    @click="showNotifications = false"
+                                    class="block px-4 py-3 transition hover:bg-[#FAF9F7]"
+                                >
+                                    <p class="text-[11px] font-bold text-[#14282B]">{{ item.title }}</p>
+                                    <p class="mt-0.5 text-[10px] text-[#4A5F62]">{{ item.subtitle }}</p>
+                                </Link>
+                                <div
+                                    v-if="notifications.items.length === 0"
+                                    class="px-4 py-6 text-center text-[11px] text-[#4A5F62]"
+                                >
+                                    Belum ada pesanan lunas baru.
+                                </div>
+                            </div>
+                            <Link
+                                :href="route('admin.pesanan.index')"
+                                @click="showNotifications = false"
+                                class="block border-t border-[#E4E0D8] bg-[#FBFAF8] px-4 py-2.5 text-center text-[10px] font-extrabold text-[#C2410C] hover:bg-[#F6F4F0]"
+                            >
+                                Buka Halaman Pesanan &amp; Logistik
+                            </Link>
+                        </div>
+                    </div>
 
                     <!-- User Profile Avatar & Name -->
                     <div class="flex items-center gap-3 pl-2">

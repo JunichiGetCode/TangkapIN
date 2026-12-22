@@ -61,9 +61,9 @@ class AdminDashboardController extends Controller
             ->orderByDesc('created_at')
             ->limit(5)
             ->get()
-            ->map(fn ($o) => [
+            ->map(fn (Order $o) => [
                 'order_id' => $o->order_id,
-                'id_order' => '#TKP-' . str_pad(substr($o->order_id, -4), 4, '0', STR_PAD_LEFT),
+                'id_order' => $o->order_code,
                 'customer' => $o->customer->name ?? '-',
                 'total' => 'Rp' . number_format($o->total_amount, 0, ',', '.'),
                 'status' => $o->status,

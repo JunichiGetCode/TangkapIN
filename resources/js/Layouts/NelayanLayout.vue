@@ -1,6 +1,7 @@
 <script setup>
 import { Link, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
+import BrandLogo from '@/Components/BrandLogo.vue';
 
 const props = defineProps({
     activeMenu: {
@@ -47,6 +48,12 @@ const menuItems = [
         icon: 'pendapatan',
     },
     {
+    name: 'Rekomendasi Ikan',
+    route: 'nelayan.rekomendasi.index',
+    urlPrefix: '/nelayan/rekomendasi',
+    icon: 'rekomendasi',
+    },
+    {
         name: 'Profil Saya',
         route: 'profile.edit',
         urlPrefix: '/profile',
@@ -69,10 +76,9 @@ const isActive = (item) => {
     <div class="flex min-h-screen bg-[#F6F4F0] font-sans antialiased text-[#14282B]">
         <!-- Mobile Header Bar -->
         <header class="fixed top-0 left-0 right-0 z-50 flex h-16 items-center justify-between border-b border-[#E4E0D8] bg-[#0F2F33] px-4 text-white lg:hidden">
-            <div class="flex items-center gap-1.5">
-                <span class="text-xl font-extrabold tracking-tight text-white">Tangkap<span class="text-white">IN</span></span>
-                <span class="inline-block h-1.5 w-1.5 rounded-full border border-[#F58A5C]"></span>
-            </div>
+            <Link :href="route('nelayan.dashboard')" class="inline-flex items-center">
+                <BrandLogo variant="dark" size="sm" />
+            </Link>
             <button
                 type="button"
                 aria-label="Buka Menu"
@@ -99,11 +105,8 @@ const isActive = (item) => {
                 <div>
                     <!-- Logo Header -->
                     <div class="flex items-center pt-2 pb-4">
-                        <Link :href="route('nelayan.dashboard')" class="inline-flex items-start">
-                            <span class="text-2xl font-extrabold tracking-[-1px] text-white">
-                                Tangkap<span class="text-white">IN</span>
-                            </span>
-                            <span class="ml-0.5 -mt-0.5 inline-block h-1.5 w-1.5 rounded-full border border-[#F58A5C]" aria-hidden="true"></span>
+                        <Link :href="route('nelayan.dashboard')" class="inline-flex items-center">
+                            <BrandLogo variant="dark" size="md" />
                         </Link>
                     </div>
 
@@ -162,6 +165,22 @@ const isActive = (item) => {
                                 >
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                                 </svg>
+
+<!-- Rekomendasi Ikan Icon -->
+<svg
+    v-else-if="item.icon === 'rekomendasi'"
+    class="h-5 w-5 shrink-0"
+    fill="none"
+    stroke="currentColor"
+    viewBox="0 0 24 24"
+    stroke-width="1.8"
+>
+    <path
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        d="M6.5 12c2-3 5-5 9-5l5 5-5 5c-4 0-7-2-9-5Zm0 0L3 8v8l3.5-4ZM14 11h.01"
+    />
+</svg>
 
                                 <!-- Profil Saya Icon -->
                                 <svg

@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Order;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -29,15 +30,76 @@ class HandleInertiaRequests extends Middleware
      */
     public function share(Request $request): array
     {
+        $user = $request->user();
+
         return [
             ...parent::share($request),
             'auth' => [
-                'user' => $request->user(),
+                'user' => $user,
             ],
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),
             ],
+            'notifications' => fn () => $this->resolveNotifications($user),
         ];
+    }
+
+    /**
+     * Ringkasan notifikasi pesanan terbaru sesuai peran pengguna.
+     */
+    private function resolveNotifications($user): array
+    {
+        if (! $user) {
+            return ['count' => 0, 'items' => []];
+        }
+
+        if ($user->role === 'admin') {
+            $paidOrders = Order::with('customer:user_id,name')
+                ->where('status', 'lunas')
+                ->orderByDesc('updated_at')
+                ->limit(5)
+                ->get()
+                ->map(fn (Order $order) => [
+                    'order_id' => $order->order_id,
+                    'order_code' => $order->order_code,
+                    'title' => "Pembayaran Lunas {$order->order_code}",
+                    'subtitle' => ($order->customer?->name ?? 'Customer') . ' • Rp' . number_format((float) $order->total_amount, 0, ',', '.'),
+                    'status' => $order->status,
+                ])
+                ->values()
+                ->all();
+
+            return [
+                'count' => Order::where('status', 'lunas')->count(),
+                'items' => $paidOrders,
+            ];
+        }
+
+        if ($user->role === 'customer') {
+            $recentUpdates = Order::where('customer_id', $user->user_id)
+                ->whereIn('status', ['lunas', 'dikirim'])
+                ->orderByDesc('updated_at')
+                ->limit(5)
+                ->get()
+                ->map(fn (Order $order) => [
+                    'order_id' => $order->order_id,
+                    'order_code' => $order->order_code,
+                    'title' => $order->status === 'dikirim'
+                        ? "Pesanan {$order->order_code} sedang dikirim"
+                        : "Pembayaran {$order->order_code} telah lunas",
+                    'subtitle' => 'Rp' . number_format((float) $order->total_amount, 0, ',', '.'),
+                    'status' => $order->status,
+                ])
+                ->values()
+                ->all();
+
+            return [
+                'count' => count($recentUpdates),
+                'items' => $recentUpdates,
+            ];
+        }
+
+        return ['count' => 0, 'items' => []];
     }
 }

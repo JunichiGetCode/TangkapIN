@@ -3,9 +3,16 @@
 use App\Http\Controllers\Admin\AdminCatchRecordController;
 use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\AdminMasterDataController;
+use App\Http\Controllers\Admin\AdminOrderController;
 use App\Http\Controllers\Admin\AdminUserController;
 use App\Http\Controllers\Admin\ProductController;
+use App\Http\Controllers\Customer\CartController;
+use App\Http\Controllers\Customer\CustomerCheckoutController;
+use App\Http\Controllers\Customer\CustomerOrderController;
+use App\Http\Controllers\Customer\KatalogController;
+use App\Http\Controllers\MidtransWebhookController;
 use App\Http\Controllers\Nelayan\NelayanDashboardController;
+use App\Http\Controllers\Nelayan\FishingAdvisoryController;
 use App\Http\Controllers\Nelayan\NelayanPendapatanController;
 use App\Http\Controllers\ProfileController;
 use Illuminate\Foundation\Application;
@@ -24,14 +31,13 @@ use Inertia\Inertia;
 |
 */
 
-// Halaman Utama Publik
+// Halaman Utama: Langsung diarahkan ke Login (atau Dashboard jika sudah login)
 Route::get('/', function () {
-    return Inertia::render('Welcome', [
-        'canLogin' => Route::has('login'),
-        'canRegister' => Route::has('register'),
-        'laravelVersion' => Application::VERSION,
-        'phpVersion' => PHP_VERSION,
-    ]);
+    if (auth()->check()) {
+        return redirect()->route('dashboard');
+    }
+
+    return redirect()->route('login');
 });
 
 // Central Dashboard Dispatcher (mengarahkan otomatis sesuai role)
@@ -44,7 +50,7 @@ Route::get('/dashboard', function () {
     return match ($user->role) {
         'admin'    => redirect()->route('admin.dashboard'),
         'nelayan'  => redirect()->route('nelayan.dashboard'),
-        'customer' => redirect('/'),
+        'customer' => redirect()->route('customer.checkout'),
         default    => redirect()->route('login'),
     };
 })->middleware(['auth', 'verified'])->name('dashboard');
@@ -68,7 +74,31 @@ Route::middleware(['auth'])->prefix('nelayan')->name('nelayan.')->group(function
 
     // US-25 (TAN-61): Melihat rincian pendapatan nelayan
     Route::get('/pendapatan', [NelayanPendapatanController::class, 'index'])->name('pendapatan.index');
+
+    // US-34 (TAN-74): Rekomendasi Spesies dan Panduan Melaut
+Route::get('/rekomendasi', [FishingAdvisoryController::class, 'index'])->name('rekomendasi.index');
 });
+
+// =========================================================================
+// 1B. PORTAL CUSTOMER (Role: customer) â€” US-30 (TAN-69): Checkout & Midtrans
+// =========================================================================
+Route::middleware(['auth'])->group(function () {
+    Route::get('/katalog', [KatalogController::class, 'index'])->name('customer.katalog');
+    Route::get('/checkout', [CustomerCheckoutController::class, 'index'])->name('customer.checkout');
+    Route::get('/customer/checkout', [CustomerCheckoutController::class, 'index'])->name('checkout.index');
+    Route::post('/checkout/process', [CustomerCheckoutController::class, 'process'])->name('customer.checkout.process');
+    Route::post('/checkout/{orderId}/snap-result', [CustomerCheckoutController::class, 'handleSnapResult'])->name('customer.checkout.snap-result');
+    Route::post('/checkout/{orderId}/retry', [CustomerCheckoutController::class, 'retryPayment'])->name('customer.checkout.retry');
+
+    // Riwayat & Detail Status Pesanan Customer (US-32)
+    Route::get('/pesanan', [CustomerOrderController::class, 'index'])->name('customer.pesanan');
+    Route::get('/pesanan/{id}', [CustomerOrderController::class, 'show'])->name('customer.pesanan.show');
+    Route::get('/customer/pesanan', [CustomerOrderController::class, 'index'])->name('customer.pesanan.index');
+    Route::get('/customer/pesanan/{id}', [CustomerOrderController::class, 'show'])->name('customer.pesanan.detail');
+});
+
+// Endpoint Webhook Resmi Midtrans Sandbox (Server-to-Server)
+Route::post('/api/midtrans/webhook', [MidtransWebhookController::class, 'handle'])->name('midtrans.webhook');
 
 // =========================================================================
 // 2. PORTAL ADMIN (Role: admin)
@@ -90,6 +120,10 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
     // US-10 & TAN-32: Etalase Produk (Fitur Baru Mipta)
     Route::get('/etalase', [ProductController::class, 'index'])->name('admin.products.index');
     Route::put('/etalase/{productId}', [ProductController::class, 'update'])->name('admin.products.update');
+
+    // US-11: Manajemen dan Pemrosesan Pesanan Customer (Logistik)
+    Route::get('/pesanan', [AdminOrderController::class, 'index'])->name('admin.pesanan.index');
+    Route::patch('/pesanan/{id}/tandai-dikirim', [AdminOrderController::class, 'markAsShipped'])->name('admin.pesanan.mark-shipped');
 
     // Master Data - Spesies Ikan (TAN-27, US-17, US-19)
     Route::get('/master-data/spesies', [AdminMasterDataController::class, 'spesiesIndex'])->name('admin.master-data.spesies');
@@ -138,5 +172,14 @@ Route::get('/logout', function (\Illuminate\Http\Request $request) {
     $request->session()->regenerateToken();
     return redirect()->route('login');
 })->name('logout.get');
+
+
+Route::middleware(['auth'])->prefix('cart')->name('cart.')->group(function () {
+    Route::get('/', [CartController::class, 'index'])->name('index');
+    Route::post('/items', [CartController::class, 'store'])->name('items.store');
+    Route::patch('/items/{productId}', [CartController::class, 'update'])->name('items.update');
+    Route::delete('/items/{productId}', [CartController::class, 'destroy'])->name('items.destroy');
+    Route::delete('/clear', [CartController::class, 'clear'])->name('clear');
+});
 
 require __DIR__.'/auth.php';

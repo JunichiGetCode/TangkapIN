@@ -450,12 +450,12 @@ const chartOptions = {
                                     </div>
                                 </td>
                                 <td class="px-6 py-3.5">
-                                    <button
-                                        type="button"
-                                        class="rounded-full border border-[#0F2F33] bg-white px-3.5 py-1 text-[11px] font-bold text-[#0F2F33] transition hover:bg-[#0F2F33] hover:text-white"
+                                    <Link
+                                        :href="route('admin.pesanan.index', { status: 'lunas' })"
+                                        class="inline-flex items-center rounded-full border border-[#0F2F33] bg-white px-3.5 py-1 text-[11px] font-bold text-[#0F2F33] transition hover:bg-[#0F2F33] hover:text-white"
                                     >
                                         Tugaskan
-                                    </button>
+                                    </Link>
                                 </td>
                             </tr>
                             <tr v-if="pesananMasuk.length === 0">

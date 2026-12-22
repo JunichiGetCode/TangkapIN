@@ -35,4 +35,9 @@ class FishSpecies extends Model
     {
         return $this->hasMany(CatchRecord::class, 'species_id', 'species_id');
     }
+
+    public function fishingAdvisories(): HasMany
+    {
+        return $this->hasMany(FishingAdvisory::class, 'species_id', 'species_id');
+    }
 }
