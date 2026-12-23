@@ -189,7 +189,7 @@ function isAtRisk(status) {
                     <span v-if="zone"> · Zona: {{ zone }}</span>
                 </p>
 
-                
+
             </section>
 
             <!-- Pesan ketika rekomendasi belum tersedia -->
