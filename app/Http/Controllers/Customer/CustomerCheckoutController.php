@@ -2,16 +2,17 @@
 
 namespace App\Http\Controllers\Customer;
 
+use App\Exceptions\MidtransException;
 use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Payment;
 use App\Models\Product;
+use App\Services\MidtransService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Http;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -22,39 +23,64 @@ class CustomerCheckoutController extends Controller
     /**
      * US-30 (TAN-69): Halaman Checkout & Ringkasan Belanja Customer.
      */
-    public function index(Request $request): Response
+    public function index(Request $request, MidtransService $midtrans): Response
     {
         $user = $request->user();
 
-        // Jika customer membuka invoice/pesanan tertentu via ?order={order_id}
+        // Mendukung ?order={uuid} maupun redirect finish resmi Midtrans ?order_id={midtrans_order_id}
+        $requestedOrderId = (string) ($request->query('order') ?: $request->query('order_id') ?: '');
+        $baseRequestedId = (string) preg_replace('/-R\d+$/', '', $requestedOrderId);
+
         $activeOrder = null;
-        if ($request->filled('order')) {
+        $shippingDefaults = [
+            'recipient_name' => $user->name ?? '',
+            'phone' => '',
+            'address' => '',
+            'notes' => '',
+        ];
+
+        if ($baseRequestedId !== '') {
             $foundOrder = Order::with(['items.product.catchRecord.species', 'payment'])
-                ->where('order_id', (string) $request->query('order'))
                 ->where('customer_id', $user->user_id)
+                ->where(function ($q) use ($requestedOrderId, $baseRequestedId) {
+                    $q->where('order_id', $baseRequestedId)
+                      ->orWhere('order_id', $requestedOrderId);
+                })
                 ->first();
 
             if ($foundOrder) {
+                if ($foundOrder->status === 'menunggu_pembayaran' && $foundOrder->snap_token && $midtrans->hasConfiguredKeys()) {
+                    try {
+                        $foundOrder = $midtrans->syncOrderStatus($foundOrder, 'auto_poll');
+                        if ($foundOrder->status === 'lunas') {
+                            $request->session()->forget('cart');
+                        }
+                    } catch (\Throwable) {
+                        // Biarkan status terakhir tetap tampil jika jaringan sementara lambat
+                    }
+                }
+
                 $activeOrder = $this->formatOrder($foundOrder);
+                $parsedShipping = Order::parseShippingDetails(
+                    (string) $foundOrder->shipping_address,
+                    $user->name ?? ''
+                );
+                $shippingDefaults = [
+                    'recipient_name' => $parsedShipping['recipient_name'] ?? ($user->name ?? ''),
+                    'phone' => ($parsedShipping['recipient_phone'] ?? '-') !== '-' ? $parsedShipping['recipient_phone'] : '',
+                    'address' => ($parsedShipping['address'] ?? '-') !== '-' ? $parsedShipping['address'] : '',
+                    'notes' => $parsedShipping['notes'] ?? '',
+                ];
             }
         }
 
-        // Bangun daftar item keranjang (dari session keranjang atau produk aktif etalase)
+        // Bangun daftar item keranjang dari session keranjang atau pesanan aktif
         $cartItems = $this->resolveCheckoutItems($request, $activeOrder);
 
         $subtotalProduk = (float) collect($cartItems)->sum('subtotal');
         $totalBeratKg = (float) collect($cartItems)->sum('quantity_kg');
         $shippingFee = count($cartItems) > 0 ? self::DEFAULT_SHIPPING_FEE : 0.0;
         $grandTotal = $subtotalProduk + $shippingFee;
-
-        $serverKey = (string) config('services.midtrans.server_key', '');
-        $clientKey = (string) config('services.midtrans.client_key', '');
-        $isProduction = (bool) config('services.midtrans.is_production', false);
-
-        // Gunakan Snap JS resmi bila pasangan ClientKey & ServerKey Midtrans asli sudah diisi
-        $hasLiveMidtransKeys = $clientKey !== ''
-            && $serverKey !== ''
-            && $serverKey !== 'SB-Mid-server-tangkapin-sandbox';
 
         return Inertia::render('Customer/Checkout', [
             'cartItems' => $cartItems,
@@ -71,28 +97,22 @@ class CustomerCheckoutController extends Controller
                 'date_formatted' => $activeOrder['date_formatted'] ?? Carbon::now()->translatedFormat('d F Y'),
                 'status' => $activeOrder['status'] ?? 'menunggu_pembayaran',
             ],
-            'customerDefaults' => [
-                'recipient_name' => $user->name ?? '',
-                'phone' => '',
-                'address' => '',
-                'notes' => '',
-            ],
+            'customerDefaults' => $shippingDefaults,
             'midtrans' => [
-                'client_key' => $clientKey,
-                'is_production' => $isProduction,
-                'has_live_keys' => $hasLiveMidtransKeys,
-                'snap_js_url' => $isProduction
-                    ? 'https://app.midtrans.com/snap/snap.js'
-                    : 'https://app.sandbox.midtrans.com/snap/snap.js',
+                'client_key' => $midtrans->clientKey(),
+                'is_production' => $midtrans->isProduction(),
+                'has_live_keys' => $midtrans->hasConfiguredKeys(),
+                'snap_js_url' => $midtrans->snapJsUrl(),
+                'simulator_url' => $midtrans->simulatorUrl(),
             ],
         ]);
     }
 
     /**
      * AC #1, #2, #3: Validasi alamat & stok real-time, buat pesanan 'menunggu_pembayaran',
-     * alokasikan stok, dan terbitkan Snap Token Midtrans Sandbox.
+     * alokasikan stok, dan terbitkan Snap Token resmi dari Midtrans Sandbox API.
      */
-    public function process(Request $request): JsonResponse
+    public function process(Request $request, MidtransService $midtrans): JsonResponse
     {
         $user = $request->user();
 
@@ -112,7 +132,7 @@ class CustomerCheckoutController extends Controller
         ]);
 
         try {
-            $result = DB::transaction(function () use ($user, $validated) {
+            $result = DB::transaction(function () use ($user, $validated, $midtrans) {
                 $requestedItems = collect($validated['items']);
                 $productIds = $requestedItems->pluck('product_id')->unique()->values();
 
@@ -168,7 +188,6 @@ class CustomerCheckoutController extends Controller
                 $shippingFee = self::DEFAULT_SHIPPING_FEE;
                 $grandTotal = round($subtotalProduk + $shippingFee, 2);
 
-                // Format gabungan alamat pengiriman lengkap + penerima + catatan ke kolom shipping_address
                 $formattedAddress = sprintf(
                     "%s (%s) — %s%s",
                     trim($validated['recipient_name']),
@@ -185,7 +204,6 @@ class CustomerCheckoutController extends Controller
                     'status' => 'menunggu_pembayaran',
                 ]);
 
-                // Potong/alokasikan stok produk dan simpan rincian item pesanan
                 foreach ($preparedItems as $pi) {
                     /** @var Product $prod */
                     $prod = $pi['product'];
@@ -199,17 +217,47 @@ class CustomerCheckoutController extends Controller
                     ]);
                 }
 
-                // Request Snap Token ke Midtrans Sandbox (atau token simulator jika memakai key lokal)
-                [$snapToken, $snapMode] = $this->createMidtransSnapToken($order, $user, $preparedItems, $shippingFee);
-                $order->update(['snap_token' => $snapToken]);
+                // Terbitkan Snap Token resmi dari Midtrans Sandbox API
+                $snap = $midtrans->createSnapTransaction(
+                    $order,
+                    $user,
+                    $preparedItems,
+                    $shippingFee,
+                    $validated,
+                    false
+                );
+
+                $order->update([
+                    'snap_token' => $snap['token'],
+                    'total_amount' => $snap['gross_amount'],
+                ]);
+
+                Payment::updateOrCreate(
+                    ['order_id' => $order->order_id],
+                    [
+                        'payment_type' => 'midtrans',
+                        'status' => 'pending',
+                        'payload' => [
+                            'midtrans_order_id' => $snap['midtrans_order_id'],
+                            'snap_token' => $snap['token'],
+                            'redirect_url' => $snap['redirect_url'],
+                        ],
+                    ]
+                );
 
                 return [
                     'error' => false,
                     'order' => $order->fresh(['items.product.catchRecord.species', 'payment']),
-                    'snap_token' => $snapToken,
-                    'snap_mode' => $snapMode,
+                    'snap_token' => $snap['token'],
+                    'snap_redirect_url' => $snap['redirect_url'],
+                    'midtrans_order_id' => $snap['midtrans_order_id'],
                 ];
             });
+        } catch (MidtransException $e) {
+            return response()->json([
+                'code' => $e->errorCode,
+                'message' => $e->getMessage(),
+            ], $e->httpStatus);
         } catch (\Throwable $e) {
             return response()->json([
                 'code' => 'SERVER_ERROR',
@@ -226,22 +274,47 @@ class CustomerCheckoutController extends Controller
         }
 
         return response()->json([
-            'message' => 'Pesanan berhasil dibuat. Silakan selesaikan pembayaran melalui Midtrans.',
+            'message' => 'Transaksi Midtrans Sandbox berhasil dibuat. Silakan pilih metode pembayaran pada jendela Midtrans.',
             'order' => $this->formatOrder($result['order']),
             'snap_token' => $result['snap_token'],
-            'snap_mode' => $result['snap_mode'],
+            'snap_redirect_url' => $result['snap_redirect_url'],
+            'midtrans_order_id' => $result['midtrans_order_id'],
         ], 201);
     }
 
     /**
-     * AC #4 & #5: Callback hasil simulasi Snap Midtrans (sukses -> lunas; gagal/batal/expire -> kembalikan stok).
+     * AC #4 & #5: Verifikasi status pembayaran langsung ke Midtrans Core API v2 setelah interaksi Snap.
      */
-    public function handleSnapResult(Request $request, string $orderId): JsonResponse
+    public function handleSnapResult(Request $request, string $orderId, MidtransService $midtrans): JsonResponse
+    {
+        return $this->performMidtransSync($request, $orderId, $midtrans);
+    }
+
+    /**
+     * Polling / tombol "Cek Status Pembayaran" untuk mengecek pelunasan dari Midtrans Simulator.
+     */
+    public function syncStatus(Request $request, string $orderId, MidtransService $midtrans): JsonResponse
+    {
+        return $this->performMidtransSync($request, $orderId, $midtrans);
+    }
+
+    /**
+     * Membatalkan pesanan pending secara eksplisit & mengembalikan alokasi stok produk (AC #5).
+     */
+    public function cancelOrder(Request $request, string $orderId, MidtransService $midtrans): JsonResponse
+    {
+        $request->merge(['client_context' => 'force_cancel']);
+
+        return $this->performMidtransSync($request, $orderId, $midtrans);
+    }
+
+    private function performMidtransSync(Request $request, string $orderId, MidtransService $midtrans): JsonResponse
     {
         $user = $request->user();
 
         $validated = $request->validate([
-            'result_status' => ['required', 'string', 'in:settlement,capture,pending,failed,cancel,expire'],
+            'client_context' => ['nullable', 'string', 'in:on_success,on_pending,on_error,on_close,manual_check,auto_poll,force_cancel'],
+            'result_status' => ['nullable', 'string', 'in:settlement,capture,pending,failed,cancel,expire'],
             'payment_type' => ['nullable', 'string', 'max:50'],
         ]);
 
@@ -250,58 +323,42 @@ class CustomerCheckoutController extends Controller
             ->where('customer_id', $user->user_id)
             ->firstOrFail();
 
-        $resultStatus = $validated['result_status'];
-        $paymentType = $validated['payment_type'] ?? 'midtrans_sandbox';
+        $clientContext = $validated['client_context'] ?? match ($validated['result_status'] ?? '') {
+            'settlement', 'capture' => 'on_success',
+            'pending' => 'on_pending',
+            'failed', 'expire' => 'on_error',
+            'cancel' => 'on_close',
+            default => 'manual_check',
+        };
 
-        DB::transaction(function () use ($order, $resultStatus, $paymentType, $request) {
-            $lockedOrder = Order::where('order_id', $order->order_id)->lockForUpdate()->first();
+        try {
+            $freshOrder = $midtrans->syncOrderStatus($order, $clientContext);
+        } catch (MidtransException $e) {
+            return response()->json([
+                'code' => $e->errorCode,
+                'message' => $e->getMessage(),
+                'order' => $this->formatOrder($order),
+            ], $e->httpStatus);
+        }
 
-            Payment::updateOrCreate(
-                ['order_id' => $lockedOrder->order_id],
-                [
-                    'payment_type' => $paymentType,
-                    'status' => $resultStatus,
-                    'payload' => $request->all(),
-                ]
-            );
-
-            // AC #4: Pembayaran sukses -> status pesanan menjadi 'lunas' & bersihkan session keranjang
-            if (in_array($resultStatus, ['settlement', 'capture'], true)) {
-                if ($lockedOrder->status === 'menunggu_pembayaran') {
-                    $lockedOrder->update(['status' => 'lunas']);
-                }
-                $request->session()->forget('cart');
-            }
-
-            // AC #5: Pembayaran gagal, dibatalkan, atau kedaluwarsa -> kembalikan alokasi stok & status 'batal'
-            if (in_array($resultStatus, ['failed', 'cancel', 'expire'], true)) {
-                if ($lockedOrder->status === 'menunggu_pembayaran') {
-                    foreach ($lockedOrder->items as $item) {
-                        Product::where('product_id', $item->product_id)
-                            ->lockForUpdate()
-                            ->increment('stock_kg', (float) $item->quantity_kg);
-                    }
-                    $lockedOrder->update(['status' => 'batal']);
-                }
-            }
-        });
-
-        $freshOrder = $order->fresh(['items.product.catchRecord.species', 'payment']);
+        if ($freshOrder->status === 'lunas') {
+            $request->session()->forget('cart');
+        }
 
         return response()->json([
             'message' => match ($freshOrder->status) {
-                'lunas' => 'Pembayaran berhasil terverifikasi! Pesanan Anda telah lunas.',
-                'batal' => 'Transaksi Gagal / Dibatalkan. Alokasi stok produk telah dikembalikan, silakan coba bayar ulang.',
-                default => 'Pesanan masih menunggu penyelesaian pembayaran.',
+                'lunas' => 'Pembayaran di Midtrans Sandbox berhasil terverifikasi! Pesanan Anda telah lunas.',
+                'batal' => 'Transaksi dibatalkan / kedaluwarsa di Midtrans. Alokasi stok produk telah dikembalikan, silakan coba bayar ulang.',
+                default => 'Menunggu penyelesaian pembayaran melalui Midtrans Sandbox.',
             },
             'order' => $this->formatOrder($freshOrder),
         ]);
     }
 
     /**
-     * AC #5: Mencoba bayar ulang untuk pesanan yang gagal/batal atau masih menunggu pembayaran.
+     * AC #5: Mencoba bayar ulang untuk pesanan yang gagal/batal atau melanjutkan sesi pembayaran.
      */
-    public function retryPayment(Request $request, string $orderId): JsonResponse
+    public function retryPayment(Request $request, string $orderId, MidtransService $midtrans): JsonResponse
     {
         $user = $request->user();
 
@@ -310,76 +367,113 @@ class CustomerCheckoutController extends Controller
             ->where('customer_id', $user->user_id)
             ->firstOrFail();
 
-        if ($order->status === 'lunas' || $order->status === 'dikirim') {
+        if (in_array($order->status, ['lunas', 'dikirim'], true)) {
             return response()->json([
                 'message' => 'Pesanan ini sudah lunas.',
                 'order' => $this->formatOrder($order),
             ], 422);
         }
 
-        $result = DB::transaction(function () use ($order, $user) {
-            $lockedOrder = Order::with('items')->where('order_id', $order->order_id)->lockForUpdate()->first();
+        try {
+            $result = DB::transaction(function () use ($order, $user, $midtrans) {
+                $lockedOrder = Order::with(['items', 'payment'])->where('order_id', $order->order_id)->lockForUpdate()->first();
 
-            // Jika sebelumnya status 'batal' (stok sudah sempat dikembalikan), validasi & alokasikan ulang stok!
-            if ($lockedOrder->status === 'batal') {
-                $insufficient = [];
-                foreach ($lockedOrder->items as $item) {
-                    $prod = Product::with('catchRecord.species')
-                        ->where('product_id', $item->product_id)
-                        ->lockForUpdate()
-                        ->first();
+                if ($lockedOrder->status === 'batal') {
+                    $insufficient = [];
+                    foreach ($lockedOrder->items as $item) {
+                        $prod = Product::with('catchRecord.species')
+                            ->where('product_id', $item->product_id)
+                            ->lockForUpdate()
+                            ->first();
 
-                    $speciesName = $prod?->catchRecord?->species?->name ?? 'Produk Ikan';
-                    if (! $prod || ! $prod->is_published || (float) $prod->stock_kg < (float) $item->quantity_kg) {
-                        $sisa = $prod ? (float) $prod->stock_kg : 0;
-                        $insufficient[] = "Stok {$speciesName} tidak mencukupi untuk bayar ulang (tersisa {$sisa} Kg).";
+                        $speciesName = $prod?->catchRecord?->species?->name ?? 'Produk Ikan';
+                        if (! $prod || ! $prod->is_published || (float) $prod->stock_kg < (float) $item->quantity_kg) {
+                            $sisa = $prod ? (float) $prod->stock_kg : 0;
+                            $insufficient[] = "Stok {$speciesName} tidak mencukupi untuk bayar ulang (tersisa {$sisa} Kg).";
+                        }
+                    }
+
+                    if (! empty($insufficient)) {
+                        return [
+                            'error' => true,
+                            'messages' => $insufficient,
+                        ];
+                    }
+
+                    foreach ($lockedOrder->items as $item) {
+                        Product::where('product_id', $item->product_id)
+                            ->decrement('stock_kg', (float) $item->quantity_kg);
+                    }
+
+                    $lockedOrder->update(['status' => 'menunggu_pembayaran']);
+                } else {
+                    // Batalkan transaksi pending lama di Midtrans sebelum menerbitkan sesi baru
+                    $oldMidtransId = (string) ($lockedOrder->payment?->payload['midtrans_order_id'] ?? '');
+                    if ($oldMidtransId !== '') {
+                        $midtrans->cancelRemoteTransaction($oldMidtransId);
                     }
                 }
 
-                if (! empty($insufficient)) {
+                $preparedItems = $lockedOrder->items->map(function ($item) {
+                    $prod = Product::with('catchRecord.species')->find($item->product_id);
+                    $qty = (float) $item->quantity_kg;
+                    $sub = (float) $item->subtotal;
+
                     return [
-                        'error' => true,
-                        'messages' => $insufficient,
+                        'product' => $prod,
+                        'species_name' => $prod?->catchRecord?->species?->name ?? 'Hasil Laut Segar',
+                        'quantity_kg' => $qty,
+                        'price_per_kg' => $qty > 0 ? round($sub / $qty, 2) : 0.0,
+                        'subtotal' => $sub,
                     ];
-                }
+                })->all();
 
-                foreach ($lockedOrder->items as $item) {
-                    Product::where('product_id', $item->product_id)
-                        ->decrement('stock_kg', (float) $item->quantity_kg);
-                }
+                $parsedShipping = Order::parseShippingDetails((string) $lockedOrder->shipping_address, $user->name ?? '');
 
-                $lockedOrder->update(['status' => 'menunggu_pembayaran']);
-            }
+                $snap = $midtrans->createSnapTransaction(
+                    $lockedOrder,
+                    $user,
+                    $preparedItems,
+                    self::DEFAULT_SHIPPING_FEE,
+                    [
+                        'recipient_name' => $parsedShipping['recipient_name'] ?? $user->name,
+                        'phone' => ($parsedShipping['recipient_phone'] ?? '-') !== '-' ? $parsedShipping['recipient_phone'] : '',
+                        'address' => $parsedShipping['address'] ?? $lockedOrder->shipping_address,
+                    ],
+                    true
+                );
 
-            $preparedItems = $lockedOrder->items->map(function ($item) {
-                $prod = Product::with('catchRecord.species')->find($item->product_id);
-                $qty = (float) $item->quantity_kg;
-                $sub = (float) $item->subtotal;
+                $lockedOrder->update([
+                    'snap_token' => $snap['token'],
+                    'total_amount' => $snap['gross_amount'],
+                ]);
+
+                Payment::updateOrCreate(
+                    ['order_id' => $lockedOrder->order_id],
+                    [
+                        'payment_type' => 'midtrans',
+                        'status' => 'pending',
+                        'payload' => [
+                            'midtrans_order_id' => $snap['midtrans_order_id'],
+                            'snap_token' => $snap['token'],
+                            'redirect_url' => $snap['redirect_url'],
+                        ],
+                    ]
+                );
 
                 return [
-                    'product' => $prod,
-                    'species_name' => $prod?->catchRecord?->species?->name ?? 'Hasil Laut Segar',
-                    'quantity_kg' => $qty,
-                    'price_per_kg' => $qty > 0 ? round($sub / $qty, 2) : 0.0,
-                    'subtotal' => $sub,
+                    'error' => false,
+                    'order' => $lockedOrder->fresh(['items.product.catchRecord.species', 'payment']),
+                    'snap_token' => $snap['token'],
+                    'snap_redirect_url' => $snap['redirect_url'],
                 ];
-            })->all();
-
-            [$snapToken, $snapMode] = $this->createMidtransSnapToken(
-                $lockedOrder,
-                $user,
-                $preparedItems,
-                self::DEFAULT_SHIPPING_FEE
-            );
-            $lockedOrder->update(['snap_token' => $snapToken]);
-
-            return [
-                'error' => false,
-                'order' => $lockedOrder->fresh(['items.product.catchRecord.species', 'payment']),
-                'snap_token' => $snapToken,
-                'snap_mode' => $snapMode,
-            ];
-        });
+            });
+        } catch (MidtransException $e) {
+            return response()->json([
+                'code' => $e->errorCode,
+                'message' => $e->getMessage(),
+            ], $e->httpStatus);
+        }
 
         if ($result['error']) {
             return response()->json([
@@ -390,15 +484,15 @@ class CustomerCheckoutController extends Controller
         }
 
         return response()->json([
-            'message' => 'Sesi pembayaran ulang berhasil disiapkan.',
+            'message' => 'Sesi pembayaran ulang Midtrans Sandbox berhasil disiapkan.',
             'order' => $this->formatOrder($result['order']),
             'snap_token' => $result['snap_token'],
-            'snap_mode' => $result['snap_mode'],
+            'snap_redirect_url' => $result['snap_redirect_url'],
         ]);
     }
 
     /**
-     * Ambil item checkout dari session('cart'), activeOrder, atau fallback produk aktif etalase.
+     * Ambil item checkout dari session('cart') atau pesanan aktif.
      */
     private function resolveCheckoutItems(Request $request, ?array $activeOrder): array
     {
@@ -425,24 +519,6 @@ class CustomerCheckoutController extends Controller
             }
         }
 
-        // Fallback otomatis dari produk etalase aktif apabila keranjang session belum terisi
-        if (empty($items)) {
-            $publishedProducts = Product::with('catchRecord.species')
-                ->where('is_published', true)
-                ->where('stock_kg', '>', 0)
-                ->limit(3)
-                ->get();
-
-            $defaultQuantities = [2.0, 1.0, 3.0];
-            foreach ($publishedProducts as $idx => $product) {
-                $desiredQty = $defaultQuantities[$idx] ?? 1.0;
-                $safeQty = min($desiredQty, (float) $product->stock_kg);
-                if ($safeQty > 0) {
-                    $items[] = $this->formatProductCartItem($product, $safeQty);
-                }
-            }
-        }
-
         return $items;
     }
 
@@ -460,90 +536,6 @@ class CustomerCheckoutController extends Controller
             'price_per_kg' => $price,
             'subtotal' => round($price * $qty, 2),
         ];
-    }
-
-    private function createMidtransSnapToken(Order $order, $user, array $preparedItems, float $shippingFee): array
-    {
-        $serverKey = (string) config('services.midtrans.server_key', '');
-        $clientKey = (string) config('services.midtrans.client_key', '');
-        $isProduction = (bool) config('services.midtrans.is_production', false);
-
-        $hasLiveMidtransKeys = $clientKey !== ''
-            && $serverKey !== ''
-            && $serverKey !== 'SB-Mid-server-tangkapin-sandbox';
-
-        if ($hasLiveMidtransKeys) {
-            $endpoint = $isProduction
-                ? 'https://app.midtrans.com/snap/v1/transactions'
-                : 'https://app.sandbox.midtrans.com/snap/v1/transactions';
-
-            $itemDetails = [];
-            foreach ($preparedItems as $idx => $item) {
-                $itemDetails[] = [
-                    'id' => 'ITEM-' . ($idx + 1),
-                    'price' => (int) round($item['subtotal']),
-                    'quantity' => 1,
-                    'name' => mb_substr($item['species_name'] . ' (' . $item['quantity_kg'] . ' Kg)', 0, 50),
-                ];
-            }
-
-            if ($shippingFee > 0) {
-                $itemDetails[] = [
-                    'id' => 'SHIPPING',
-                    'price' => (int) round($shippingFee),
-                    'quantity' => 1,
-                    'name' => 'Biaya Pengiriman Cold-Chain',
-                ];
-            }
-
-            try {
-                $response = Http::withOptions($this->resolveHttpSslOptions())
-                    ->withBasicAuth($serverKey, '')
-                    ->acceptJson()
-                    ->timeout(10)
-                    ->post($endpoint, [
-                        'transaction_details' => [
-                            'order_id' => $order->order_id,
-                            'gross_amount' => (int) round((float) $order->total_amount),
-                        ],
-                        'customer_details' => [
-                            'first_name' => $user->name,
-                            'email' => $user->email,
-                        ],
-                        'item_details' => $itemDetails,
-                        'enabled_payments' => [
-                            'bca_va', 'bni_va', 'bri_va', 'permata_va', 'other_va',
-                            'gopay', 'shopeepay', 'qris',
-                        ],
-                    ]);
-
-                if ($response->successful() && $response->json('token')) {
-                    return [(string) $response->json('token'), 'midtrans_live'];
-                }
-            } catch (\Throwable) {
-                // Fallback ke built-in Midtrans Sandbox Snap Window jika jaringan lokal terputus
-            }
-        }
-
-        return ['snap-sandbox-' . substr(str_replace('-', '', $order->order_id), 0, 16), 'sandbox_simulator'];
-    }
-
-    /**
-     * Mengatasi bug bawaan Laragon 8.0 Windows di mana curl.cainfo mengarah ke path installer yang tidak ada.
-     */
-    private function resolveHttpSslOptions(): array
-    {
-        $configuredCa = (string) ini_get('curl.cainfo');
-        if ($configuredCa !== '' && file_exists($configuredCa)) {
-            return [];
-        }
-
-        $laragonCa = 'C:/laragon/etc/ssl/cacert.pem';
-        if (file_exists($laragonCa)) {
-            return ['verify' => $laragonCa];
-        }
-
-        return app()->environment('local', 'testing') ? ['verify' => false] : [];
     }
 
     private function formatOrder(Order $order): array
@@ -572,6 +564,7 @@ class CustomerCheckoutController extends Controller
         $createdAt = $order->created_at ? Carbon::parse($order->created_at) : Carbon::now();
 
         $cleanSuffix = strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $order->order_id), -4));
+        $payload = is_array($order->payment?->payload) ? $order->payment->payload : [];
 
         return [
             'order_id' => $order->order_id,
@@ -584,9 +577,11 @@ class CustomerCheckoutController extends Controller
             'total_amount' => $totalAmount,
             'shipping_address' => $order->shipping_address,
             'snap_token' => $order->snap_token,
-            'payment_type' => $order->payment?->payment_type
-                ? strtoupper(str_replace('_', ' ', $order->payment->payment_type))
-                : 'Midtrans Sandbox',
+            'snap_redirect_url' => (string) ($payload['redirect_url'] ?? ''),
+            'midtrans_order_id' => (string) ($payload['midtrans_order_id'] ?? $order->order_id),
+            'payment_status' => $order->payment?->status,
+            'payment_type' => Order::formatPaymentMethodLabel($order->payment?->payment_type),
+            'payment_instruction' => MidtransService::extractPaymentInstruction($order->payment),
             'items' => $items,
         ];
     }

@@ -294,6 +294,9 @@ class DatabaseSeeder extends Seeder
                         'order_id' => $order->order_id,
                         'payment_type' => $seed['payment']['type'],
                         'status' => $seed['payment']['status'],
+                        'paid_at' => in_array($seed['payment']['status'], ['settlement', 'capture'], true)
+                            ? $order->created_at
+                            : null,
                         'payload' => ['source' => 'seeder'],
                     ]);
                 }

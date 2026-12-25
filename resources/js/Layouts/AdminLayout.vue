@@ -57,7 +57,7 @@ const menuItems = [
     { name: 'Data Panen',         route: 'admin.panen.index',         urlPrefix: '/admin/data-panen',  icon: 'panen'     },
     { name: 'Etalase',            route: 'admin.products.index',      urlPrefix: '/admin/etalase',     icon: 'etalase'   },
     { name: 'Pesanan & Logistik', route: 'admin.pesanan.index',       urlPrefix: '/admin/pesanan',     icon: 'pesanan'   },
-    { name: 'Evaluasi Ekonomi',   route: 'admin.dashboard',           urlPrefix: '/admin/evaluasi',    icon: 'evaluasi'  },
+    { name: 'Evaluasi Ekonomi',   route: 'admin.dashboard',           hash: '#evaluasi-ekonomi',       urlPrefix: '/admin/evaluasi',    icon: 'evaluasi'  },
     { name: 'Master Data',        route: 'admin.master-data.spesies', urlPrefix: '/admin/master-data', icon: 'master'    },
     { name: 'Pengguna',           route: 'admin.pengguna.index',      urlPrefix: '/admin/pengguna',    icon: 'pengguna'  },
 ];
@@ -95,7 +95,7 @@ const isActive = (item) => {
                     <ul class="space-y-1.5">
                         <li v-for="item in menuItems" :key="item.name">
                             <Link
-                                :href="route(item.route)"
+                                :href="route(item.route) + (item.hash || '')"
                                 class="flex items-center gap-3.5 rounded-xl px-4 py-3 text-[13px] font-semibold transition-all duration-150"
                                 :class="
                                     isActive(item)

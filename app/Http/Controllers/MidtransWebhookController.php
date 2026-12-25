@@ -51,8 +51,15 @@ class MidtransWebhookController extends Controller
             ], 403);
         }
 
+        $baseOrderId = (string) preg_replace('/-R\d+$/', '', $orderId);
+
         $order = Order::with('items')
-            ->where('order_id', $orderId)
+            ->where(function ($q) use ($orderId, $baseOrderId) {
+                $q->where('order_id', $orderId);
+                if ($baseOrderId !== $orderId) {
+                    $q->orWhere('order_id', $baseOrderId);
+                }
+            })
             ->first();
 
         if (! $order) {

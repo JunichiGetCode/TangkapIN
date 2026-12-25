@@ -2,53 +2,29 @@
 
 namespace Tests\Feature;
 
+use App\Models\User;
 use App\Services\FishingAdvisoryService;
-use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 class FishingAdvisoryIntegrationTest extends TestCase
 {
+    use RefreshDatabase;
+
     public function test_analitik_pasar_berdasarkan_transaksi_lunas(): void
     {
-        // Tabel simulasi pada database SQLite testing.
-        Schema::create('fish_species', function (Blueprint $table) {
-            $table->string('species_id')->primary();
-            $table->string('name');
-            $table->timestamps();
-        });
+        $nelayan = User::factory()->create([
+            'role' => 'nelayan',
+            'status' => 'active',
+        ]);
 
-        Schema::create('catch_records', function (Blueprint $table) {
-            $table->string('catch_id')->primary();
-            $table->string('species_id');
-            $table->timestamps();
-        });
+        $customer = User::factory()->create([
+            'role' => 'customer',
+            'status' => 'active',
+        ]);
 
-        Schema::create('products', function (Blueprint $table) {
-            $table->string('product_id')->primary();
-            $table->string('catch_id');
-            $table->decimal('price_per_kg', 12, 2);
-            $table->decimal('stock_kg', 12, 2);
-            $table->boolean('is_published');
-            $table->timestamps();
-        });
-
-        Schema::create('orders', function (Blueprint $table) {
-            $table->string('order_id')->primary();
-            $table->string('status');
-            $table->timestamps();
-        });
-
-        Schema::create('order_items', function (Blueprint $table) {
-            $table->string('order_item_id')->primary();
-            $table->string('order_id');
-            $table->string('product_id');
-            $table->decimal('quantity_kg', 12, 2);
-            $table->timestamps();
-        });
-
-        // Data spesies dan produk simulasi.
+        // Data spesies dan produk simulasi pada skema database nyata.
         $speciesId = '11111111-1111-4111-8111-111111111111';
         $catchId = '22222222-2222-4222-8222-222222222222';
         $productId = '33333333-3333-4333-8333-333333333333';
@@ -56,11 +32,18 @@ class FishingAdvisoryIntegrationTest extends TestCase
         DB::table('fish_species')->insert([
             'species_id' => $speciesId,
             'name' => 'Tuna Pengujian',
+            'created_at' => '2026-11-01 00:00:00',
+            'updated_at' => '2026-11-01 00:00:00',
         ]);
 
         DB::table('catch_records')->insert([
             'catch_id' => $catchId,
+            'user_id' => $nelayan->user_id,
             'species_id' => $speciesId,
+            'weight_kg' => 50,
+            'capture_date' => '2026-11-01',
+            'created_at' => '2026-11-01 00:00:00',
+            'updated_at' => '2026-11-01 00:00:00',
         ]);
 
         DB::table('products')->insert([
@@ -70,6 +53,7 @@ class FishingAdvisoryIntegrationTest extends TestCase
             'stock_kg' => 2,
             'is_published' => true,
             'created_at' => '2026-11-01 00:00:00',
+            'updated_at' => '2026-11-01 00:00:00',
         ]);
 
         // November: 10 kg terjual.
@@ -77,40 +61,61 @@ class FishingAdvisoryIntegrationTest extends TestCase
         // Pesanan belum dibayar tidak boleh dihitung.
         DB::table('orders')->insert([
             [
-                'order_id' => 'order-november',
+                'order_id' => '44444444-4444-4444-8444-444444444401',
+                'customer_id' => $customer->user_id,
+                'total_amount' => 650000,
+                'shipping_address' => 'Jl. Pelabuhan No. 1',
                 'status' => 'lunas',
                 'created_at' => '2026-11-15 00:00:00',
+                'updated_at' => '2026-11-15 00:00:00',
             ],
             [
-                'order_id' => 'order-desember',
+                'order_id' => '44444444-4444-4444-8444-444444444402',
+                'customer_id' => $customer->user_id,
+                'total_amount' => 1300000,
+                'shipping_address' => 'Jl. Pelabuhan No. 2',
                 'status' => 'lunas',
                 'created_at' => '2026-12-10 00:00:00',
+                'updated_at' => '2026-12-10 00:00:00',
             ],
             [
-                'order_id' => 'order-pending',
+                'order_id' => '44444444-4444-4444-8444-444444444403',
+                'customer_id' => $customer->user_id,
+                'total_amount' => 6500000,
+                'shipping_address' => 'Jl. Pelabuhan No. 3',
                 'status' => 'menunggu_pembayaran',
                 'created_at' => '2026-12-11 00:00:00',
+                'updated_at' => '2026-12-11 00:00:00',
             ],
         ]);
 
         DB::table('order_items')->insert([
             [
-                'order_item_id' => 'item-november',
-                'order_id' => 'order-november',
+                'order_item_id' => '55555555-5555-4555-8555-555555555501',
+                'order_id' => '44444444-4444-4444-8444-444444444401',
                 'product_id' => $productId,
                 'quantity_kg' => 10,
+                'subtotal' => 650000,
+                'created_at' => '2026-11-15 00:00:00',
+                'updated_at' => '2026-11-15 00:00:00',
             ],
             [
-                'order_item_id' => 'item-desember',
-                'order_id' => 'order-desember',
+                'order_item_id' => '55555555-5555-4555-8555-555555555502',
+                'order_id' => '44444444-4444-4444-8444-444444444402',
                 'product_id' => $productId,
                 'quantity_kg' => 20,
+                'subtotal' => 1300000,
+                'created_at' => '2026-12-10 00:00:00',
+                'updated_at' => '2026-12-10 00:00:00',
             ],
             [
-                'order_item_id' => 'item-pending',
-                'order_id' => 'order-pending',
+                'order_item_id' => '55555555-5555-4555-8555-555555555503',
+                'order_id' => '44444444-4444-4444-8444-444444444403',
                 'product_id' => $productId,
                 'quantity_kg' => 100,
+                'subtotal' => 6500000,
+                'created_at' => '2026-12-11 00:00:00',
+                'updated_at' => '2026-12-11 00:00:00',
             ],
         ]);
 

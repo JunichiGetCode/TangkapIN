@@ -1,4 +1,3 @@
-
 <?php
 
 use App\Http\Controllers\Admin\AdminCatchRecordController;
@@ -53,7 +52,7 @@ Route::get('/dashboard', function () {
     return match ($user->role) {
         'admin'    => redirect()->route('admin.dashboard'),
         'nelayan'  => redirect()->route('nelayan.dashboard'),
-        'customer' => redirect()->route('customer.checkout'),
+        'customer' => redirect()->route('customer.katalog'),
         default    => redirect()->route('login'),
     };
 })->middleware(['auth', 'verified'])->name('dashboard');
@@ -97,6 +96,10 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/checkout/process', [CustomerCheckoutController::class, 'process'])->name('customer.checkout.process');
 
     Route::post('/checkout/{orderId}/snap-result', [CustomerCheckoutController::class, 'handleSnapResult'])->name('customer.checkout.snap-result');
+
+    Route::post('/checkout/{orderId}/sync-status', [CustomerCheckoutController::class, 'syncStatus'])->name('customer.checkout.sync-status');
+
+    Route::post('/checkout/{orderId}/cancel', [CustomerCheckoutController::class, 'cancelOrder'])->name('customer.checkout.cancel');
 
     Route::post('/checkout/{orderId}/retry', [CustomerCheckoutController::class, 'retryPayment'])->name('customer.checkout.retry');
 

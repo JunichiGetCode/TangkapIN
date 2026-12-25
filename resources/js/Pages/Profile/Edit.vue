@@ -3,7 +3,7 @@ import { computed, ref } from 'vue';
 import { Head, useForm, usePage, Link } from '@inertiajs/vue3';
 import NelayanLayout from '@/Layouts/NelayanLayout.vue';
 import AdminLayout from '@/Layouts/AdminLayout.vue';
-import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import CustomerLayout from '@/Layouts/CustomerLayout.vue';
 import InputError from '@/Components/InputError.vue';
 import DeleteUserForm from './Partials/DeleteUserForm.vue';
 import UpdatePasswordForm from './Partials/UpdatePasswordForm.vue';
@@ -293,33 +293,37 @@ const updatePassword = () => {
         </div>
     </AdminLayout>
 
-    <!-- 3. Tampilan Bawaan untuk Customer / Peran Lain -->
-    <AuthenticatedLayout v-else>
-        <template #header>
-            <h2 class="text-xl font-semibold leading-tight text-gray-800">
-                Profil Saya
-            </h2>
-        </template>
+    <!-- 3. Tampilan Khusus Role CUSTOMER (Konsisten dengan Desain TangkapIN) -->
+    <CustomerLayout v-else activeMenu="beranda">
+        <div class="mx-auto max-w-4xl space-y-6 font-sans text-[#14282B]">
+            <div class="border-b border-[#E4E0D8] pb-5">
+                <span class="text-[9px] font-extrabold tracking-[1.2px] text-[#C2410C] uppercase">
+                    AKUN CUSTOMER TANGKAPIN
+                </span>
+                <h1 class="mt-1 text-[26px] font-extrabold tracking-[-0.6px] text-[#14282B]">
+                    Profil &amp; Keamanan Akun
+                </h1>
+                <p class="mt-1 text-[12px] font-medium text-[#4A5F62]">
+                    Kelola informasi akun pelanggan dan pengaturan keamanan kata sandi Anda.
+                </p>
+            </div>
 
-        <div class="py-12">
-            <div class="mx-auto max-w-7xl space-y-6 sm:px-6 lg:px-8">
-                <div class="bg-white p-4 shadow sm:rounded-lg sm:p-8">
-                    <UpdateProfileInformationForm
-                        :must-verify-email="mustVerifyEmail"
-                        :status="status"
-                        class="max-w-xl"
-                    />
-                </div>
+            <div class="rounded-[18px] border border-[#E4E0D8] bg-white p-6 shadow-sm">
+                <UpdateProfileInformationForm
+                    :must-verify-email="mustVerifyEmail"
+                    :status="status"
+                    class="max-w-xl"
+                />
+            </div>
 
-                <div class="bg-white p-4 shadow sm:rounded-lg sm:p-8">
-                    <UpdatePasswordForm class="max-w-xl" />
-                </div>
+            <div class="rounded-[18px] border border-[#E4E0D8] bg-white p-6 shadow-sm">
+                <UpdatePasswordForm class="max-w-xl" />
+            </div>
 
-                <div class="bg-white p-4 shadow sm:rounded-lg sm:p-8">
-                    <DeleteUserForm class="max-w-xl" />
-                </div>
+            <div class="rounded-[18px] border border-[#E4E0D8] bg-white p-6 shadow-sm">
+                <DeleteUserForm class="max-w-xl" />
             </div>
         </div>
-    </AuthenticatedLayout>
+    </CustomerLayout>
 </template>
 

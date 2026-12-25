@@ -698,7 +698,7 @@ onUnmounted(() => {
 
                         <div
                             v-else
-                            class="mt-4 space-y-3"
+                            class="mt-4 space-y-2.5"
                         >
                             <div class="rounded-2xl border border-[#E5AAA2] bg-[#F8D7D3] p-3.5 text-[11px] text-[#7A1F14]">
                                 <p class="font-bold">Pesanan Dibatalkan</p>
@@ -706,6 +706,12 @@ onUnmounted(() => {
                                     Transaksi tidak terselesaikan sehingga stok produk telah dikembalikan ke etalase.
                                 </p>
                             </div>
+                            <Link
+                                :href="route('customer.checkout', { order: order.order_id })"
+                                class="inline-flex h-11 w-full items-center justify-center rounded-full bg-[#C2410C] px-5 text-[11px] font-bold text-white shadow-[0px_8px_18px_rgba(194,65,12,0.16)] transition hover:bg-[#a83709]"
+                            >
+                                Coba Bayar Ulang
+                            </Link>
                             <Link
                                 :href="route('customer.katalog')"
                                 class="inline-flex h-11 w-full items-center justify-center rounded-full border border-[#0F2F33] bg-white px-5 text-[11px] font-bold text-[#0F2F33] transition hover:bg-[#0F2F33] hover:text-white"

@@ -16,10 +16,10 @@ class FishingAdvisoryService
         $end = $start->copy()->addMonth();
         $previousStart = $start->copy()->subMonth();
 
-        // Hanya menghitung pesanan yang sudah lunas.
+        // Hanya menghitung pesanan yang sudah lunas (termasuk yang sudah dikirim).
         $sales = OrderItem::query()
             ->whereHas('order', function ($query) use ($previousStart, $end) {
-                $query->where('status', 'lunas')
+                $query->whereIn('status', ['lunas', 'dikirim'])
                     ->where('created_at', '>=', $previousStart)
                     ->where('created_at', '<', $end);
             })

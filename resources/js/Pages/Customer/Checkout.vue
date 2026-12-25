@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { Head, Link } from '@inertiajs/vue3';
 import axios from 'axios';
 import CustomerLayout from '@/Layouts/CustomerLayout.vue';
@@ -47,6 +47,7 @@ const props = defineProps({
             is_production: false,
             has_live_keys: false,
             snap_js_url: 'https://app.sandbox.midtrans.com/snap/snap.js',
+            simulator_url: 'https://simulator.sandbox.midtrans.com',
         }),
     },
 });
@@ -55,58 +56,130 @@ const props = defineProps({
 const form = ref({
     recipient_name: props.customerDefaults.recipient_name || '',
     phone: props.customerDefaults.phone || '0812 3456 7890',
-    address: props.customerDefaults.address || 'Jl. Pelabuhan Baru No. 18, Kel. Tanjung Mas, Semarang Utara',
+    address:
+        props.customerDefaults.address ||
+        'Jl. Pelabuhan Baru No. 18, Kel. Tanjung Mas, Semarang Utara',
     notes: props.customerDefaults.notes || '',
 });
 
 const fieldErrors = ref({});
 const isProcessing = ref(false);
+const isSyncingStatus = ref(false);
+const isCancellingOrder = ref(false);
+const isSnapPopupActive = ref(false);
+const copiedCode = ref(false);
 
-// State pesanan aktif setelah checkout dibuat
+// State pesanan aktif & token Midtrans Snap resmi
 const currentOrder = ref(props.activeOrder ? { ...props.activeOrder } : null);
 const currentSnapToken = ref(props.activeOrder?.snap_token || '');
+const currentSnapRedirectUrl = ref(props.activeOrder?.snap_redirect_url || '');
 
 // State Pratinjau & Error/Notifikasi Dinamis (Normal | Stok Tidak Cukup | Pembayaran Gagal | Lunas)
 const previewState = ref('normal'); // 'normal' | 'stock_error' | 'payment_failed'
 const stockErrorMessage = ref('');
 const paymentFailedMessage = ref('');
 const successBannerMessage = ref('');
+const pendingInfoMessage = ref('');
 
-// Modal Snap Window Midtrans Sandbox (AC #3, #4, #5)
-const isSnapModalOpen = ref(false);
-const selectedChannelGroup = ref('va'); // 'va' | 'qris' | 'ewallet'
-const selectedChannel = ref('bca_va');
-const isSimulatingSnap = ref(false);
+let pollTimer = null;
+let snapScriptPromise = null;
 
-const paymentChannels = {
-    va: [
-        { id: 'bca_va', name: 'BCA Virtual Account', code: '8277 0812 3456 7890', badge: 'BCA' },
-        { id: 'bri_va', name: 'BRI Virtual Account', code: '8881 0812 3456 7890', badge: 'BRI' },
-        { id: 'mandiri_va', name: 'Mandiri Bill Payment', code: '7001 2026 0000 8931', badge: 'MDR' },
-        { id: 'bni_va', name: 'BNI Virtual Account', code: '9881 0812 3456 7890', badge: 'BNI' },
-    ],
-    ewallet: [
-        { id: 'gopay', name: 'GoPay / GoPay Later', code: ' Terhubung ke nomor pelanggan', badge: 'GPY' },
-        { id: 'shopeepay', name: 'ShopeePay', code: 'Konfirmasi instan aplikasi Shopee', badge: 'SPY' },
-        { id: 'dana', name: 'DANA Dompet Digital', code: 'Saldo DANA Sandbox', badge: 'DNA' },
-    ],
-    qris: [
-        { id: 'qris', name: 'QRIS (Semua E-Wallet & Mobile Banking)', code: 'NMID: ID1026008931290', badge: 'QRS' },
-    ],
+// Pastikan script resmi Midtrans Snap JS termuat di browser dengan Client Key dari .env
+const ensureSnapScriptLoaded = () => {
+    if (typeof window === 'undefined') {
+        return Promise.resolve(false);
+    }
+
+    if (window.snap && typeof window.snap.pay === 'function') {
+        return Promise.resolve(true);
+    }
+
+    if (!props.midtrans?.client_key) {
+        return Promise.resolve(false);
+    }
+
+    if (snapScriptPromise) {
+        return snapScriptPromise;
+    }
+
+    snapScriptPromise = new Promise((resolve) => {
+        const existing = document.getElementById('midtrans-snap-script');
+        if (existing) {
+            existing.addEventListener('load', () => resolve(Boolean(window.snap)));
+            existing.addEventListener('error', () => resolve(false));
+            setTimeout(() => resolve(Boolean(window.snap)), 2500);
+            return;
+        }
+
+        const script = document.createElement('script');
+        script.id = 'midtrans-snap-script';
+        script.src = props.midtrans.snap_js_url || 'https://app.sandbox.midtrans.com/snap/snap.js';
+        script.setAttribute('data-client-key', props.midtrans.client_key);
+        script.async = true;
+        script.onload = () => resolve(Boolean(window.snap));
+        script.onerror = () => {
+            snapScriptPromise = null;
+            resolve(false);
+        };
+        document.head.appendChild(script);
+    });
+
+    return snapScriptPromise;
 };
 
-// Muat script resmi Midtrans Snap JS apabila live keys tersedia
-onMounted(() => {
-    if (props.midtrans?.has_live_keys && props.midtrans?.client_key) {
-        const existing = document.getElementById('midtrans-snap-script');
-        if (!existing) {
-            const script = document.createElement('script');
-            script.id = 'midtrans-snap-script';
-            script.src = props.midtrans.snap_js_url;
-            script.setAttribute('data-client-key', props.midtrans.client_key);
-            document.head.appendChild(script);
+// Polling otomatis setiap 4 detik saat menunggu pembayaran di Midtrans Simulator
+const stopStatusPolling = () => {
+    if (pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+    }
+};
+
+const startStatusPolling = () => {
+    stopStatusPolling();
+    if (!currentOrder.value || currentOrder.value.status !== 'menunggu_pembayaran') {
+        return;
+    }
+
+    pollTimer = setInterval(async () => {
+        if (
+            document.visibilityState !== 'visible' ||
+            isSnapPopupActive.value ||
+            isSyncingStatus.value ||
+            isProcessing.value ||
+            !currentOrder.value ||
+            currentOrder.value.status !== 'menunggu_pembayaran'
+        ) {
+            return;
+        }
+
+        await syncMidtransStatus('auto_poll', true);
+    }, 4000);
+};
+
+watch(
+    () => currentOrder.value?.status,
+    (newStatus) => {
+        if (newStatus === 'menunggu_pembayaran') {
+            startStatusPolling();
+        } else {
+            stopStatusPolling();
         }
     }
+);
+
+onMounted(() => {
+    if (props.midtrans?.has_live_keys && props.midtrans?.client_key) {
+        ensureSnapScriptLoaded();
+    }
+
+    if (currentOrder.value?.status === 'menunggu_pembayaran') {
+        startStatusPolling();
+    }
+});
+
+onUnmounted(() => {
+    stopStatusPolling();
 });
 
 // Item belanja aktif
@@ -194,7 +267,22 @@ const isPaymentFailedActive = computed(() => {
 });
 
 const isOrderPaid = computed(() => {
-    return previewState.value === 'normal' && currentOrder.value?.status === 'lunas';
+    return (
+        previewState.value === 'normal' &&
+        ['lunas', 'dikirim'].includes(currentOrder.value?.status || '')
+    );
+});
+
+const isOrderPendingPayment = computed(() => {
+    return (
+        previewState.value === 'normal' &&
+        !isPaymentFailedActive.value &&
+        currentOrder.value?.status === 'menunggu_pembayaran'
+    );
+});
+
+const paymentInstruction = computed(() => {
+    return currentOrder.value?.payment_instruction || null;
 });
 
 // Tombol Pratinjau State sesuai Mockup Figma
@@ -202,6 +290,7 @@ const setPreviewMode = (mode) => {
     previewState.value = mode;
     fieldErrors.value = {};
     successBannerMessage.value = '';
+    pendingInfoMessage.value = '';
 
     if (mode === 'normal') {
         stockErrorMessage.value = '';
@@ -219,11 +308,19 @@ const setPreviewMode = (mode) => {
 
 // Format Angka & Rupiah
 const formatRupiah = (value) => {
-    return 'Rp' + new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(Number(value || 0));
+    return (
+        'Rp' +
+        new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(Number(value || 0))
+    );
 };
 
 const formatKg = (value) => {
-    return new Intl.NumberFormat('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(Number(value || 0)) + ' Kg';
+    return (
+        new Intl.NumberFormat('id-ID', {
+            minimumFractionDigits: 0,
+            maximumFractionDigits: 2,
+        }).format(Number(value || 0)) + ' Kg'
+    );
 };
 
 const itemCountLabel = computed(() => {
@@ -233,29 +330,147 @@ const itemCountLabel = computed(() => {
     return `${prefix} produk hasil tangkapan segar.`;
 });
 
-// Buka Snap Window (Live Snap JS bila tersedia, atau Built-in Midtrans Sandbox Modal)
-const openSnapPaymentWindow = (snapToken, snapMode) => {
-    currentSnapToken.value = snapToken;
+const copyPaymentCode = async (code) => {
+    if (!code || typeof navigator === 'undefined' || !navigator.clipboard) return;
+    try {
+        await navigator.clipboard.writeText(code);
+        copiedCode.value = true;
+        setTimeout(() => {
+            copiedCode.value = false;
+        }, 2000);
+    } catch {
+        // abaikan
+    }
+};
 
-    if (snapMode === 'midtrans_live' && typeof window !== 'undefined' && window.snap) {
-        window.snap.pay(snapToken, {
-            onSuccess: (result) => submitSnapCallback('settlement', result?.payment_type || 'midtrans'),
-            onPending: (result) => submitSnapCallback('pending', result?.payment_type || 'midtrans'),
-            onError: (result) => submitSnapCallback('failed', result?.payment_type || 'midtrans'),
-            onClose: () => submitSnapCallback('cancel', 'midtrans'),
+// Buka Jendela Resmi Midtrans Snap (snap.js Popup atau Redirect Halaman Resmi Midtrans)
+const openOfficialMidtransSnap = async (snapToken, redirectUrl = '') => {
+    currentSnapToken.value = snapToken || currentSnapToken.value;
+    currentSnapRedirectUrl.value = redirectUrl || currentSnapRedirectUrl.value;
+
+    if (!currentSnapToken.value) {
+        paymentFailedMessage.value = 'Token pembayaran Midtrans tidak ditemukan.';
+        return;
+    }
+
+    const snapReady = await ensureSnapScriptLoaded();
+
+    if (snapReady && window.snap && typeof window.snap.pay === 'function') {
+        isSnapPopupActive.value = true;
+        window.snap.pay(currentSnapToken.value, {
+            onSuccess: async () => {
+                isSnapPopupActive.value = false;
+                await syncMidtransStatus('on_success', false);
+            },
+            onPending: async () => {
+                isSnapPopupActive.value = false;
+                await syncMidtransStatus('on_pending', false);
+            },
+            onError: async () => {
+                isSnapPopupActive.value = false;
+                await syncMidtransStatus('on_error', false);
+            },
+            onClose: async () => {
+                isSnapPopupActive.value = false;
+                await syncMidtransStatus('on_close', false);
+            },
         });
         return;
     }
 
-    isSnapModalOpen.value = true;
+    // Jika snap.js terblokir browser/adblock namun redirect_url resmi Midtrans tersedia, arahkan ke web Midtrans
+    if (currentSnapRedirectUrl.value) {
+        window.location.href = currentSnapRedirectUrl.value;
+        return;
+    }
+
+    paymentFailedMessage.value =
+        'Gagal memuat modul Midtrans Snap JS. Pastikan koneksi internet aktif dan MIDTRANS_CLIENT_KEY di .env sudah benar.';
+};
+
+// Sinkronisasi status transaksi langsung ke Midtrans Core API v2
+const syncMidtransStatus = async (clientContext = 'manual_check', silent = false) => {
+    if (!currentOrder.value?.order_id || isSyncingStatus.value) return;
+
+    isSyncingStatus.value = true;
+    try {
+        const { data } = await axios.post(
+            route('customer.checkout.sync-status', currentOrder.value.order_id),
+            { client_context: clientContext }
+        );
+
+        currentOrder.value = data.order;
+        if (data.order?.snap_token) {
+            currentSnapToken.value = data.order.snap_token;
+        }
+        if (data.order?.snap_redirect_url) {
+            currentSnapRedirectUrl.value = data.order.snap_redirect_url;
+        }
+        previewState.value = 'normal';
+
+        if (['lunas', 'dikirim'].includes(data.order.status)) {
+            stopStatusPolling();
+            paymentFailedMessage.value = '';
+            stockErrorMessage.value = '';
+            pendingInfoMessage.value = '';
+            successBannerMessage.value = data.message;
+        } else if (data.order.status === 'batal') {
+            stopStatusPolling();
+            successBannerMessage.value = '';
+            pendingInfoMessage.value = '';
+            paymentFailedMessage.value = data.message;
+        } else {
+            paymentFailedMessage.value = '';
+            if (!silent) {
+                pendingInfoMessage.value =
+                    'Selesaikan pembayaran melalui Web / Simulator Midtrans Sandbox. Halaman ini otomatis berubah menjadi Lunas segera setelah pembayaran Anda berhasil.';
+            }
+            startStatusPolling();
+        }
+    } catch (error) {
+        if (!silent) {
+            paymentFailedMessage.value =
+                error.response?.data?.message ||
+                'Gagal memeriksa status pembayaran ke Midtrans Sandbox.';
+        }
+    } finally {
+        isSyncingStatus.value = false;
+    }
+};
+
+// Batalkan transaksi pending secara eksplisit (AC #5)
+const handleCancelPendingOrder = async () => {
+    if (!currentOrder.value?.order_id || isCancellingOrder.value) return;
+
+    isCancellingOrder.value = true;
+    try {
+        const { data } = await axios.post(
+            route('customer.checkout.cancel', currentOrder.value.order_id)
+        );
+        stopStatusPolling();
+        currentOrder.value = data.order;
+        pendingInfoMessage.value = '';
+        paymentFailedMessage.value = data.message;
+    } catch (error) {
+        paymentFailedMessage.value =
+            error.response?.data?.message || 'Gagal membatalkan transaksi.';
+    } finally {
+        isCancellingOrder.value = false;
+    }
 };
 
 // AC #1, #2, #3: Submit Checkout / Lanjut ke Pembayaran
 const handlePayNow = async () => {
     if (isProcessing.value) return;
 
-    // Jika sedang pada pesanan yang gagal/menunggu pembayaran -> jalankan Retry Payment (AC #5)
-    if (currentOrder.value && ['batal', 'menunggu_pembayaran'].includes(currentOrder.value.status)) {
+    // Jika pesanan sudah terbentuk dan masih menunggu pembayaran, buka kembali Snap Midtrans aktif
+    if (currentOrder.value?.status === 'menunggu_pembayaran' && currentSnapToken.value) {
+        await openOfficialMidtransSnap(currentSnapToken.value, currentSnapRedirectUrl.value);
+        return;
+    }
+
+    // Jika pesanan berstatus batal -> jalankan Retry Payment (AC #5)
+    if (currentOrder.value?.status === 'batal') {
         await handleRetryPayment();
         return;
     }
@@ -268,8 +483,8 @@ const handlePayNow = async () => {
     stockErrorMessage.value = '';
     paymentFailedMessage.value = '';
     successBannerMessage.value = '';
+    pendingInfoMessage.value = '';
 
-    // Validasi ringan di sisi klien
     if (!form.value.recipient_name.trim()) {
         fieldErrors.value.recipient_name = 'Nama penerima wajib diisi.';
     }
@@ -299,7 +514,10 @@ const handlePayNow = async () => {
         const { data } = await axios.post(route('customer.checkout.process'), payload);
         previewState.value = 'normal';
         currentOrder.value = data.order;
-        openSnapPaymentWindow(data.snap_token, data.snap_mode);
+        currentSnapToken.value = data.snap_token;
+        currentSnapRedirectUrl.value = data.snap_redirect_url || '';
+
+        await openOfficialMidtransSnap(data.snap_token, data.snap_redirect_url);
     } catch (error) {
         const res = error.response;
         if (res?.status === 422) {
@@ -312,57 +530,20 @@ const handlePayNow = async () => {
                 });
                 fieldErrors.value = mapped;
             } else {
-                stockErrorMessage.value = res.data?.message || 'Validasi gagal, periksa kembali pesanan Anda.';
+                paymentFailedMessage.value =
+                    res.data?.message || 'Validasi gagal, periksa kembali konfigurasi pembayaran.';
             }
         } else {
             paymentFailedMessage.value =
-                res?.data?.message || 'Terjadi gangguan jaringan saat menghubungi layanan pembayaran.';
+                res?.data?.message ||
+                'Terjadi gangguan jaringan saat menghubungi server Midtrans Sandbox.';
         }
     } finally {
         isProcessing.value = false;
     }
 };
 
-// AC #4 & #5: Kirim hasil simulasi Snap Sandbox ke server
-const submitSnapCallback = async (resultStatus, paymentType = null) => {
-    if (!currentOrder.value || isSimulatingSnap.value) return;
-
-    isSimulatingSnap.value = true;
-    try {
-        const chosenChannel = paymentType || selectedChannel.value;
-        const { data } = await axios.post(
-            route('customer.checkout.snap-result', currentOrder.value.order_id),
-            {
-                result_status: resultStatus,
-                payment_type: chosenChannel,
-            }
-        );
-
-        currentOrder.value = data.order;
-        isSnapModalOpen.value = false;
-        previewState.value = 'normal';
-
-        if (data.order.status === 'lunas') {
-            paymentFailedMessage.value = '';
-            stockErrorMessage.value = '';
-            successBannerMessage.value = data.message;
-        } else if (data.order.status === 'batal') {
-            successBannerMessage.value = '';
-            paymentFailedMessage.value = data.message;
-        } else {
-            successBannerMessage.value = '';
-            paymentFailedMessage.value =
-                'Transaksi belum diselesaikan (Menunggu Pembayaran). Anda dapat melanjutkan pembayaran kapan saja.';
-        }
-    } catch (error) {
-        paymentFailedMessage.value =
-            error.response?.data?.message || 'Gagal memperbarui status pembayaran.';
-    } finally {
-        isSimulatingSnap.value = false;
-    }
-};
-
-// AC #5: Tombol Coba Bayar Ulang
+// AC #5: Tombol Coba Bayar Ulang (menerbitkan sesi Snap Token baru di Midtrans Sandbox)
 const handleRetryPayment = async () => {
     if (previewState.value === 'payment_failed' && !currentOrder.value) {
         previewState.value = 'normal';
@@ -376,6 +557,7 @@ const handleRetryPayment = async () => {
     isProcessing.value = true;
     stockErrorMessage.value = '';
     paymentFailedMessage.value = '';
+    pendingInfoMessage.value = '';
 
     try {
         const { data } = await axios.post(
@@ -383,36 +565,35 @@ const handleRetryPayment = async () => {
         );
         previewState.value = 'normal';
         currentOrder.value = data.order;
-        openSnapPaymentWindow(data.snap_token, data.snap_mode);
+        currentSnapToken.value = data.snap_token;
+        currentSnapRedirectUrl.value = data.snap_redirect_url || '';
+
+        await openOfficialMidtransSnap(data.snap_token, data.snap_redirect_url);
     } catch (error) {
         const res = error.response;
         if (res?.data?.code === 'INSUFFICIENT_STOCK') {
             stockErrorMessage.value = res.data.message;
         } else {
-            paymentFailedMessage.value = res?.data?.message || 'Tidak dapat memulai ulang sesi pembayaran.';
+            paymentFailedMessage.value =
+                res?.data?.message || 'Tidak dapat memulai ulang sesi pembayaran Midtrans.';
         }
     } finally {
         isProcessing.value = false;
     }
-};
-
-const selectGroup = (group) => {
-    selectedChannelGroup.value = group;
-    selectedChannel.value = paymentChannels[group][0].id;
 };
 </script>
 
 <template>
     <Head title="Checkout Pesanan - TangkapIN" />
 
-    <CustomerLayout activeMenu="keranjang" :cartCount="displayedItems.length">
+    <CustomerLayout activeMenu="keranjang" :cartCount="isOrderPaid ? 0 : null">
         <!-- ─── Breadcrumb (Beranda / Keranjang / Checkout sesuai Mockup) ──── -->
         <nav class="flex h-10 items-center gap-2 text-[11px]" aria-label="Breadcrumb">
-            <Link :href="route('customer.checkout')" class="font-medium text-[#4A5F62] hover:text-[#14282B]">
+            <Link :href="route('customer.katalog')" class="font-medium text-[#4A5F62] hover:text-[#14282B]">
                 Beranda
             </Link>
             <span class="font-bold text-[#4A5F62]">/</span>
-            <Link :href="route('customer.checkout')" class="font-medium text-[#4A5F62] hover:text-[#14282B]">
+            <Link :href="route('cart.index')" class="font-medium text-[#4A5F62] hover:text-[#14282B]">
                 Keranjang
             </Link>
             <span class="font-bold text-[#4A5F62]">/</span>
@@ -425,7 +606,7 @@ const selectGroup = (group) => {
                 Checkout
             </h1>
             <p class="mt-1 text-[12px] font-medium leading-4 text-[#4A5F62]">
-                Lengkapi alamat dan selesaikan pembayaran pesanan hasil laut segar Anda.
+                Lengkapi alamat dan selesaikan pembayaran pesanan hasil laut segar Anda melalui Midtrans Sandbox.
             </p>
         </div>
 
@@ -442,18 +623,124 @@ const selectGroup = (group) => {
                 </div>
                 <div>
                     <h2 class="text-[14px] font-extrabold text-[#14532D]">
-                        Pembayaran Berhasil Diverifikasi ({{ currentOrder?.payment_type }})
+                        Pembayaran Berhasil Diverifikasi ({{ currentOrder?.payment_type || 'Midtrans' }})
                     </h2>
                     <p class="mt-0.5 text-[12px] text-[#42664D]">
-                        {{ successBannerMessage || `Invoice ${invoiceNumber} telah berstatus Lunas dan stok resmi dipotong untuk pengiriman Anda.` }}
+                        {{
+                            successBannerMessage ||
+                            `Invoice ${invoiceNumber} telah berstatus Lunas di Midtrans Sandbox dan stok resmi dipotong untuk pengiriman Anda.`
+                        }}
                     </p>
                 </div>
             </div>
-            <span
-                class="inline-flex h-8 shrink-0 items-center self-start rounded-full bg-[#14532D] px-3.5 text-[11px] font-extrabold text-white sm:self-center"
-            >
-                Status: Lunas
-            </span>
+            <div class="flex flex-wrap items-center gap-2 self-start sm:self-center">
+                <Link
+                    v-if="currentOrder?.order_id"
+                    :href="route('customer.pesanan.show', currentOrder.order_id)"
+                    class="inline-flex h-9 shrink-0 items-center rounded-full bg-[#14532D] px-4 text-[11px] font-extrabold text-white transition hover:bg-[#0f3f22]"
+                >
+                    Lacak Status Pesanan
+                </Link>
+                <Link
+                    :href="route('customer.katalog')"
+                    class="inline-flex h-9 shrink-0 items-center rounded-full border border-[#94C5A1] bg-white px-4 text-[11px] font-extrabold text-[#14532D] transition hover:bg-[#D3F0DC]"
+                >
+                    Belanja Lagi
+                </Link>
+            </div>
+        </div>
+
+        <!-- ─── Banner Menunggu Pembayaran Resmi Midtrans Sandbox + Link Simulator ─── -->
+        <div
+            v-if="isOrderPendingPayment"
+            class="mt-5 rounded-[18px] border border-[#E6B86A] bg-[#FEF6E4] p-5 text-[#5A4300]"
+        >
+            <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                <div class="flex items-start gap-3.5">
+                    <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#F6E6B8] text-[#5A4300]">
+                        <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <circle cx="12" cy="12" r="9" />
+                            <polyline points="12 7 12 12 15 14" />
+                        </svg>
+                    </div>
+                    <div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <h3 class="text-[13px] font-extrabold text-[#5A4300]">
+                                Menunggu Penyelesaian Pembayaran di Midtrans Sandbox
+                            </h3>
+                            <span class="inline-flex items-center gap-1.5 rounded-full bg-[#F6E6B8] px-2.5 py-0.5 text-[10px] font-bold text-[#5A4300]">
+                                <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-[#C2410C]"></span>
+                                Pantau Otomatis Aktif
+                            </span>
+                        </div>
+                        <p class="mt-1 text-[12px] leading-relaxed text-[#6E5306]">
+                            {{
+                                pendingInfoMessage ||
+                                'Pilih metode pembayaran pada jendela Midtrans Snap, lalu selesaikan simulasi bayar (VA / QRIS / E-Wallet / Kartu / Retail) di Web Simulator Midtrans Sandbox.'
+                            }}
+                        </p>
+
+                        <!-- Tampilkan Nomor VA / Kode Bayar dari Midtrans apabila sudah dipilih -->
+                        <div
+                            v-if="paymentInstruction"
+                            class="mt-3 inline-flex flex-wrap items-center gap-3 rounded-xl border border-[#E6B86A] bg-white px-3.5 py-2 text-[11px]"
+                        >
+                            <span class="font-extrabold text-[#0F2F33]">{{ paymentInstruction.channel }}</span>
+                            <template v-if="paymentInstruction.code">
+                                <span class="text-[#4A5F62]">{{ paymentInstruction.label }}:</span>
+                                <code class="rounded bg-[#F6F4F0] px-2 py-0.5 font-mono text-[12px] font-extrabold text-[#C2410C]">
+                                    {{ paymentInstruction.code }}
+                                </code>
+                                <button
+                                    type="button"
+                                    @click="copyPaymentCode(paymentInstruction.code)"
+                                    class="font-extrabold text-[#0F2F33] underline hover:text-[#C2410C]"
+                                >
+                                    {{ copiedCode ? 'Tersalin!' : 'Salin Kode' }}
+                                </button>
+                            </template>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                    <button
+                        type="button"
+                        @click="openOfficialMidtransSnap(currentSnapToken, currentSnapRedirectUrl)"
+                        class="inline-flex h-9 items-center justify-center rounded-full bg-[#0F2F33] px-4 text-[11px] font-extrabold text-white transition hover:bg-[#194247]"
+                    >
+                        Buka Jendela Midtrans
+                    </button>
+
+                    <a
+                        :href="midtrans.simulator_url || 'https://simulator.sandbox.midtrans.com'"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="inline-flex h-9 items-center justify-center gap-1 rounded-full bg-[#C2410C] px-4 text-[11px] font-extrabold text-white transition hover:bg-[#a63608]"
+                    >
+                        <span>Simulator Midtrans</span>
+                        <span>↗</span>
+                    </a>
+
+                    <button
+                        type="button"
+                        :disabled="isSyncingStatus"
+                        @click="syncMidtransStatus('manual_check', false)"
+                        class="inline-flex h-9 items-center justify-center rounded-full border border-[#5A4300]/30 bg-white px-3.5 text-[11px] font-extrabold text-[#5A4300] transition hover:bg-[#FBFAF8] disabled:opacity-50"
+                    >
+                        {{ isSyncingStatus ? 'Mengecek...' : 'Cek Status Bayar' }}
+                    </button>
+
+                    <button
+                        type="button"
+                        :disabled="isCancellingOrder"
+                        @click="handleCancelPendingOrder"
+                        class="inline-flex h-9 items-center justify-center rounded-full border border-[#E5AAA2] bg-[#FDECEC] px-3.5 text-[11px] font-extrabold text-[#7A1F14] transition hover:bg-[#F8D7D3] disabled:opacity-50"
+                    >
+                        {{ isCancellingOrder ? 'Membatalkan...' : 'Batalkan' }}
+                    </button>
+                </div>
+            </div>
         </div>
 
         <!-- ─── Alert Peringatan Stok Tidak Mencukupi (AC #2) ─────────────── -->
@@ -496,7 +783,10 @@ const selectGroup = (group) => {
                         Transaksi Gagal / Menunggu Pembayaran
                     </h3>
                     <p class="mt-0.5 text-[12px] leading-relaxed text-[#7A1F14]/90">
-                        {{ paymentFailedMessage || 'Pembayaran belum berhasil diselesaikan. Alokasi stok produk telah dikembalikan secara otomatis.' }}
+                        {{
+                            paymentFailedMessage ||
+                            'Pembayaran belum berhasil diselesaikan. Alokasi stok produk telah dikembalikan secara otomatis.'
+                        }}
                     </p>
                 </div>
             </div>
@@ -555,7 +845,7 @@ const selectGroup = (group) => {
                                     <input
                                         id="recipient_name"
                                         v-model="form.recipient_name"
-                                        :disabled="isOrderPaid"
+                                        :disabled="isOrderPaid || Boolean(currentOrder)"
                                         type="text"
                                         placeholder="Masukkan nama penerima"
                                         class="w-full border-0 bg-transparent p-0 text-[12px] font-medium text-[#14282B] placeholder:text-[#14282B]/45 focus:outline-none focus:ring-0 disabled:opacity-60"
@@ -589,7 +879,7 @@ const selectGroup = (group) => {
                                     <input
                                         id="phone"
                                         v-model="form.phone"
-                                        :disabled="isOrderPaid"
+                                        :disabled="isOrderPaid || Boolean(currentOrder)"
                                         type="tel"
                                         placeholder="0812 3456 7890"
                                         class="w-full border-0 bg-transparent p-0 text-[12px] font-medium text-[#14282B] placeholder:text-[#14282B]/45 focus:outline-none focus:ring-0 disabled:opacity-60"
@@ -625,7 +915,7 @@ const selectGroup = (group) => {
                                 <textarea
                                     id="address"
                                     v-model="form.address"
-                                    :disabled="isOrderPaid"
+                                    :disabled="isOrderPaid || Boolean(currentOrder)"
                                     rows="2"
                                     placeholder="Masukkan nama jalan, nomor rumah, kelurahan, kecamatan, dan kota"
                                     class="w-full resize-none border-0 bg-transparent p-0 text-[12px] font-medium leading-[19px] text-[#14282B] placeholder:text-[#14282B]/45 focus:outline-none focus:ring-0 disabled:opacity-60"
@@ -661,7 +951,7 @@ const selectGroup = (group) => {
                                 <textarea
                                     id="notes"
                                     v-model="form.notes"
-                                    :disabled="isOrderPaid"
+                                    :disabled="isOrderPaid || Boolean(currentOrder)"
                                     rows="2"
                                     placeholder="Contoh: Titip di pos satpam jika tidak ada orang."
                                     class="w-full resize-none border-0 bg-transparent p-0 text-[12px] font-medium leading-[19px] text-[#14282B] placeholder:text-[#14282B]/50 focus:outline-none focus:ring-0 disabled:opacity-60"
@@ -739,8 +1029,19 @@ const selectGroup = (group) => {
                                     </td>
                                 </tr>
                                 <tr v-if="displayedItems.length === 0">
-                                    <td colspan="4" class="px-[18px] py-8 text-center text-[12px] text-[#4A5F62]">
-                                        Belum ada produk di keranjang belanja Anda.
+                                    <td colspan="4" class="px-[18px] py-10 text-center text-[12px] text-[#4A5F62]">
+                                        <p class="font-semibold text-[#14282B]">
+                                            Belum ada produk di keranjang belanja Anda.
+                                        </p>
+                                        <p class="mt-1 text-[11px] text-[#4A5F62]">
+                                            Pilih produk hasil laut segar dari katalog terlebih dahulu sebelum melakukan checkout.
+                                        </p>
+                                        <Link
+                                            :href="route('customer.katalog')"
+                                            class="mt-4 inline-flex h-9 items-center justify-center rounded-full bg-[#C2410C] px-5 text-[11px] font-extrabold text-white transition hover:bg-[#a63608]"
+                                        >
+                                            Pilih Produk di Katalog
+                                        </Link>
                                     </td>
                                 </tr>
                             </tbody>
@@ -837,7 +1138,7 @@ const selectGroup = (group) => {
                     </span>
                 </div>
 
-                <!-- Tombol Utama Pembayaran / Bayar Ulang / Lunas -->
+                <!-- Tombol Utama Pembayaran Midtrans / Bayar Ulang / Lunas -->
                 <button
                     v-if="!isOrderPaid"
                     type="button"
@@ -845,11 +1146,14 @@ const selectGroup = (group) => {
                     @click="handlePayNow"
                     class="flex h-[52px] w-full items-center justify-center gap-2 rounded-full bg-[#C2410C] px-5 text-[12px] font-extrabold text-white shadow-[0px_8px_18px_rgba(194,65,12,0.16)] transition hover:bg-[#a63608] disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                    <span v-if="isProcessing">Memproses Pesanan...</span>
-                    <span v-else-if="isPaymentFailedActive || currentOrder?.status === 'menunggu_pembayaran'">
-                        {{ currentOrder?.status === 'batal' || previewState === 'payment_failed' ? 'Coba Bayar Ulang' : 'Lanjut ke Pembayaran' }}
+                    <span v-if="isProcessing">Menghubungi Midtrans...</span>
+                    <span v-else-if="currentOrder?.status === 'batal' || previewState === 'payment_failed'">
+                        Coba Bayar Ulang
                     </span>
-                    <span v-else>Bayar Sekarang</span>
+                    <span v-else-if="currentOrder?.status === 'menunggu_pembayaran'">
+                        Buka Pembayaran Midtrans
+                    </span>
+                    <span v-else>Lanjut ke Pembayaran</span>
 
                     <svg
                         v-if="!isProcessing"
@@ -888,7 +1192,7 @@ const selectGroup = (group) => {
                     >
                         <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
                     </svg>
-                    <span>Pembayaran aman melalui Midtrans</span>
+                    <span>Pembayaran resmi melalui Midtrans Sandbox</span>
                 </div>
 
                 <!-- Pratinjau State (Sesuai Mockup Figma) -->
@@ -936,193 +1240,6 @@ const selectGroup = (group) => {
                     </div>
                 </div>
             </aside>
-        </div>
-
-        <!-- ─── POP-UP SNAP WINDOW MIDTRANS SANDBOX (AC #3, #4, #5) ──────────── -->
-        <div
-            v-if="isSnapModalOpen && currentOrder"
-            class="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
-        >
-            <div
-                class="w-full max-w-[440px] overflow-hidden rounded-[22px] border border-[#E4E0D8] bg-white shadow-2xl"
-                role="dialog"
-                aria-modal="true"
-                aria-label="Midtrans Sandbox Snap Window"
-            >
-                <!-- Header Snap Midtrans Sandbox -->
-                <div class="bg-[#0F2F33] px-6 py-4 text-white">
-                    <div class="flex items-center justify-between">
-                        <div class="flex items-center gap-2">
-                            <span class="rounded bg-[#F58A5C] px-2 py-0.5 text-[9px] font-extrabold tracking-wider text-[#0F2F33] uppercase">
-                                SANDBOX
-                            </span>
-                            <span class="text-[13px] font-extrabold tracking-tight">
-                                Midtrans Snap Payment
-                            </span>
-                        </div>
-                        <button
-                            type="button"
-                            :disabled="isSimulatingSnap"
-                            @click="submitSnapCallback('pending')"
-                            class="rounded-lg p-1 text-[#C8D6D6] transition hover:bg-white/10 hover:text-white"
-                            aria-label="Tutup jendela pembayaran"
-                        >
-                            ✕
-                        </button>
-                    </div>
-
-                    <div class="mt-3 flex items-end justify-between border-t border-white/15 pt-3">
-                        <div>
-                            <p class="text-[10px] text-[#86A4A6] uppercase">Total Pembayaran</p>
-                            <p class="text-[20px] font-extrabold text-white">
-                                {{ formatRupiah(currentOrder.total_amount) }}
-                            </p>
-                        </div>
-                        <div class="text-right">
-                            <p class="text-[10px] text-[#86A4A6]">Order ID</p>
-                            <p class="text-[11px] font-bold text-[#F58A5C]">{{ invoiceNumber }}</p>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Pilihan Kategori Metode Pembayaran Digital (VA, E-Wallet, QRIS) -->
-                <div class="p-5">
-                    <p class="text-[11px] font-extrabold tracking-wide text-[#4A5F62] uppercase">
-                        Pilih Metode Pembayaran Digital
-                    </p>
-
-                    <div class="mt-2.5 grid grid-cols-3 gap-2">
-                        <button
-                            type="button"
-                            @click="selectGroup('va')"
-                            class="rounded-xl border py-2 text-[11px] font-extrabold transition"
-                            :class="
-                                selectedChannelGroup === 'va'
-                                    ? 'border-[#0F2F33] bg-[#0F2F33] text-white'
-                                    : 'border-[#E4E0D8] bg-[#FBFAF8] text-[#4A5F62]'
-                            "
-                        >
-                            Virtual Account
-                        </button>
-                        <button
-                            type="button"
-                            @click="selectGroup('ewallet')"
-                            class="rounded-xl border py-2 text-[11px] font-extrabold transition"
-                            :class="
-                                selectedChannelGroup === 'ewallet'
-                                    ? 'border-[#0F2F33] bg-[#0F2F33] text-white'
-                                    : 'border-[#E4E0D8] bg-[#FBFAF8] text-[#4A5F62]'
-                            "
-                        >
-                            E-Wallet
-                        </button>
-                        <button
-                            type="button"
-                            @click="selectGroup('qris')"
-                            class="rounded-xl border py-2 text-[11px] font-extrabold transition"
-                            :class="
-                                selectedChannelGroup === 'qris'
-                                    ? 'border-[#0F2F33] bg-[#0F2F33] text-white'
-                                    : 'border-[#E4E0D8] bg-[#FBFAF8] text-[#4A5F62]'
-                            "
-                        >
-                            QRIS
-                        </button>
-                    </div>
-
-                    <!-- Daftar Channel -->
-                    <div class="mt-3 space-y-2">
-                        <label
-                            v-for="ch in paymentChannels[selectedChannelGroup]"
-                            :key="ch.id"
-                            class="flex cursor-pointer items-center justify-between rounded-xl border p-3 transition"
-                            :class="
-                                selectedChannel === ch.id
-                                    ? 'border-[#C2410C] bg-[#FAE6DD]/35'
-                                    : 'border-[#E4E0D8] bg-white hover:bg-[#FBFAF8]'
-                            "
-                        >
-                            <div class="flex items-center gap-3">
-                                <span
-                                    class="flex h-8 w-10 items-center justify-center rounded-lg bg-[#E4EDED] text-[10px] font-extrabold text-[#0F2F33]"
-                                >
-                                    {{ ch.badge }}
-                                </span>
-                                <div>
-                                    <p class="text-[12px] font-bold text-[#14282B]">{{ ch.name }}</p>
-                                    <p class="font-mono text-[10px] text-[#4A5F62]">{{ ch.code }}</p>
-                                </div>
-                            </div>
-                            <input
-                                type="radio"
-                                name="snap_channel"
-                                :value="ch.id"
-                                v-model="selectedChannel"
-                                class="text-[#C2410C] focus:ring-[#C2410C]"
-                            />
-                        </label>
-                    </div>
-
-                    <!-- Simulasi QR Box jika memilih QRIS -->
-                    <div
-                        v-if="selectedChannelGroup === 'qris'"
-                        class="mt-3 flex flex-col items-center rounded-xl border border-dashed border-[#E4E0D8] bg-[#FBFAF8] p-3 text-center"
-                    >
-                        <div class="grid h-24 w-24 grid-cols-4 gap-1 rounded-lg border border-[#0F2F33]/20 bg-white p-2">
-                            <div class="rounded-xs bg-[#0F2F33]"></div>
-                            <div class="bg-[#0F2F33]/20"></div>
-                            <div class="bg-[#0F2F33]"></div>
-                            <div class="rounded-xs bg-[#0F2F33]"></div>
-                            <div class="bg-[#0F2F33]/20"></div>
-                            <div class="bg-[#0F2F33]"></div>
-                            <div class="bg-[#0F2F33]/20"></div>
-                            <div class="bg-[#0F2F33]"></div>
-                            <div class="bg-[#0F2F33]"></div>
-                            <div class="bg-[#0F2F33]/20"></div>
-                            <div class="bg-[#0F2F33]"></div>
-                            <div class="bg-[#0F2F33]/20"></div>
-                            <div class="rounded-xs bg-[#0F2F33]"></div>
-                            <div class="bg-[#0F2F33]"></div>
-                            <div class="bg-[#0F2F33]/20"></div>
-                            <div class="rounded-xs bg-[#0F2F33]"></div>
-                        </div>
-                        <span class="mt-1.5 text-[10px] font-semibold text-[#4A5F62]">
-                            QRIS Simulasi Midtrans Sandbox
-                        </span>
-                    </div>
-
-                    <!-- Tombol Aksi Simulasi Sandbox (AC #4 & AC #5) -->
-                    <div class="mt-5 space-y-2">
-                        <button
-                            type="button"
-                            :disabled="isSimulatingSnap"
-                            @click="submitSnapCallback('settlement')"
-                            class="flex h-[46px] w-full items-center justify-center rounded-full bg-[#C2410C] px-4 text-[12px] font-extrabold text-white shadow-sm transition hover:bg-[#a63608] disabled:opacity-50"
-                        >
-                            {{ isSimulatingSnap ? 'Memverifikasi...' : 'Selesaikan Pembayaran (Simulasi Sukses)' }}
-                        </button>
-
-                        <div class="grid grid-cols-2 gap-2">
-                            <button
-                                type="button"
-                                :disabled="isSimulatingSnap"
-                                @click="submitSnapCallback('expire')"
-                                class="h-[38px] rounded-full border border-[#E5AAA2] bg-[#FDECEC] px-3 text-[10px] font-extrabold text-[#7A1F14] transition hover:bg-[#F8D7D3] disabled:opacity-50"
-                            >
-                                Simulasikan Gagal / Batal
-                            </button>
-                            <button
-                                type="button"
-                                :disabled="isSimulatingSnap"
-                                @click="submitSnapCallback('pending')"
-                                class="h-[38px] rounded-full border border-[#E4E0D8] bg-white px-3 text-[10px] font-extrabold text-[#4A5F62] transition hover:bg-gray-50 disabled:opacity-50"
-                            >
-                                Bayar Nanti (Pending)
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            </div>
         </div>
     </CustomerLayout>
 </template>

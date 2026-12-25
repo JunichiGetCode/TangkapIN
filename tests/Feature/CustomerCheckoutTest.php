@@ -8,11 +8,23 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class CustomerCheckoutTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config([
+            'services.midtrans.client_key' => 'SB-Mid-client-TESTKEY',
+            'services.midtrans.server_key' => 'SB-Mid-server-TESTKEY',
+            'services.midtrans.is_production' => false,
+        ]);
+    }
 
     private function createPublishedProduct(string $speciesName, float $price, float $stock): Product
     {
@@ -63,6 +75,8 @@ class CustomerCheckoutTest extends TestCase
 
     public function test_checkout_validates_realtime_stock_and_rejects_when_insufficient(): void
     {
+        Http::fake();
+
         $customer = User::create([
             'name' => 'Qwerty Customer',
             'email' => 'qwerty2@tangkapin.id',
@@ -73,7 +87,7 @@ class CustomerCheckoutTest extends TestCase
 
         $product = $this->createPublishedProduct('Udang Windu Premium', 135000, 3.0);
 
-        // AC #2: Meminta 5 Kg padahal stok hanya 3 Kg -> harus ditolak 422
+        // AC #2: Meminta 5 Kg padahal stok hanya 3 Kg -> harus ditolak 422 tanpa memanggil Midtrans
         $response = $this->actingAs($customer)->postJson(route('customer.checkout.process'), [
             'recipient_name' => 'Qwerty',
             'phone' => '081234567890',
@@ -89,10 +103,46 @@ class CustomerCheckoutTest extends TestCase
 
         $this->assertSame(0, Order::count());
         $this->assertEquals(3.0, (float) $product->fresh()->stock_kg);
+        Http::assertNothingSent();
     }
 
-    public function test_checkout_creates_pending_order_deducts_stock_and_completes_on_settlement(): void
+    public function test_checkout_creates_official_midtrans_snap_token_syncs_pending_va_and_settles_payment(): void
     {
+        $statusCallCount = 0;
+
+        Http::fake([
+            'https://app.sandbox.midtrans.com/snap/v1/transactions' => Http::response([
+                'token' => '66e4fa55-fdac-4ef9-91b5-733b97d1b862',
+                'redirect_url' => 'https://app.sandbox.midtrans.com/snap/v2/vtweb/66e4fa55-fdac-4ef9-91b5-733b97d1b862',
+            ], 201),
+            'https://api.sandbox.midtrans.com/v2/*/status' => function () use (&$statusCallCount) {
+                $statusCallCount++;
+
+                // Panggilan 1: Customer baru memilih BCA VA di Midtrans Snap (pending)
+                if ($statusCallCount === 1) {
+                    return Http::response([
+                        'status_code' => '201',
+                        'transaction_status' => 'pending',
+                        'payment_type' => 'bank_transfer',
+                        'va_numbers' => [
+                            ['bank' => 'bca', 'va_number' => '8277081234567890'],
+                        ],
+                    ], 200);
+                }
+
+                // Panggilan 2: Customer selesai bayar VA di simulator.sandbox.midtrans.com (settlement)
+                return Http::response([
+                    'status_code' => '200',
+                    'transaction_status' => 'settlement',
+                    'payment_type' => 'bank_transfer',
+                    'settlement_time' => '2026-12-25 09:50:00',
+                    'va_numbers' => [
+                        ['bank' => 'bca', 'va_number' => '8277081234567890'],
+                    ],
+                ], 200);
+            },
+        ]);
+
         $customer = User::create([
             'name' => 'Qwerty Customer',
             'email' => 'qwerty3@tangkapin.id',
@@ -103,37 +153,67 @@ class CustomerCheckoutTest extends TestCase
 
         $product = $this->createPublishedProduct('Kakap Merah Segar', 105000, 10.0);
 
-        // AC #1 & #3: Buat pesanan (2 Kg * 105.000 + 45.000 ongkir = 255.000)
-        $res = $this->actingAs($customer)->postJson(route('customer.checkout.process'), [
-            'recipient_name' => 'Qwerty',
-            'phone' => '081234567890',
-            'address' => 'Jl. Pelabuhan Baru No. 18',
-            'notes' => 'Pagi hari',
-            'items' => [
-                ['product_id' => $product->product_id, 'quantity_kg' => 2.0],
-            ],
-        ]);
+        // AC #1 & #3: Buat pesanan & dapatkan Snap Token resmi Midtrans
+        $res = $this->actingAs($customer)
+            ->withSession(['cart' => [$product->product_id => ['product_id' => $product->product_id, 'quantity_kg' => 2.0]]])
+            ->postJson(route('customer.checkout.process'), [
+                'recipient_name' => 'Qwerty',
+                'phone' => '081234567890',
+                'address' => 'Jl. Pelabuhan Baru No. 18',
+                'notes' => 'Pagi hari',
+                'items' => [
+                    ['product_id' => $product->product_id, 'quantity_kg' => 2.0],
+                ],
+            ]);
 
         $res->assertStatus(201)
-            ->assertJsonPath('order.status', 'menunggu_pembayaran');
+            ->assertJsonPath('order.status', 'menunggu_pembayaran')
+            ->assertJsonPath('snap_token', '66e4fa55-fdac-4ef9-91b5-733b97d1b862');
 
         $orderId = $res->json('order.order_id');
-        $this->assertNotEmpty($res->json('snap_token'));
         $this->assertEquals(8.0, (float) $product->fresh()->stock_kg);
 
-        // AC #4: Simulasi callback sukses -> status menjadi 'lunas' & stok tetap terpotong
-        $cb = $this->actingAs($customer)->postJson(route('customer.checkout.snap-result', $orderId), [
-            'result_status' => 'settlement',
-            'payment_type' => 'bca_va',
+        // Tahap Pending: Nomor BCA VA dari Midtrans berhasil terekam untuk diinput ke Simulator Midtrans
+        $pendingSync = $this->actingAs($customer)->postJson(route('customer.checkout.sync-status', $orderId), [
+            'client_context' => 'on_pending',
+        ]);
+        $pendingSync->assertOk()
+            ->assertJsonPath('order.status', 'menunggu_pembayaran')
+            ->assertJsonPath('order.payment_instruction.code', '8277081234567890');
+
+        // AC #4: Setelah bayar di Simulator Web Midtrans, status otomatis menjadi 'lunas' & paid_at terisi
+        $settledSync = $this->actingAs($customer)->postJson(route('customer.checkout.sync-status', $orderId), [
+            'client_context' => 'auto_poll',
         ]);
 
-        $cb->assertOk()
+        $settledSync->assertOk()
             ->assertJsonPath('order.status', 'lunas');
         $this->assertEquals(8.0, (float) $product->fresh()->stock_kg);
+        $this->assertNotNull(Order::find($orderId)->payment?->paid_at);
     }
 
-    public function test_failed_or_expired_payment_restores_stock_and_allows_retry(): void
+    public function test_expired_or_closed_midtrans_payment_restores_stock_and_allows_retry(): void
     {
+        Http::fake([
+            'https://app.sandbox.midtrans.com/snap/v1/transactions' => Http::sequence()
+                ->push([
+                    'token' => 'snap-token-initial-001',
+                    'redirect_url' => 'https://app.sandbox.midtrans.com/snap/v2/vtweb/snap-token-initial-001',
+                ], 201)
+                ->push([
+                    'token' => 'snap-token-retry-002',
+                    'redirect_url' => 'https://app.sandbox.midtrans.com/snap/v2/vtweb/snap-token-retry-002',
+                ], 201),
+            'https://api.sandbox.midtrans.com/v2/*/status' => Http::response([
+                'status_code' => '407',
+                'transaction_status' => 'expire',
+                'payment_type' => 'qris',
+            ], 200),
+            'https://api.sandbox.midtrans.com/v2/*/cancel' => Http::response([
+                'status_code' => '200',
+            ], 200),
+        ]);
+
         $customer = User::create([
             'name' => 'Qwerty Customer',
             'email' => 'qwerty4@tangkapin.id',
@@ -156,21 +236,55 @@ class CustomerCheckoutTest extends TestCase
         $orderId = $res->json('order.order_id');
         $this->assertEquals(3.0, (float) $product->fresh()->stock_kg);
 
-        // AC #5: Pembayaran kedaluwarsa/batal -> stok wajib dikembalikan ke 6.0 Kg!
-        $fail = $this->actingAs($customer)->postJson(route('customer.checkout.snap-result', $orderId), [
-            'result_status' => 'expire',
-            'payment_type' => 'qris',
+        // AC #5: Transaksi kedaluwarsa di Midtrans -> stok dikembalikan ke 6.0 Kg & status 'batal'
+        $fail = $this->actingAs($customer)->postJson(route('customer.checkout.sync-status', $orderId), [
+            'client_context' => 'on_error',
         ]);
 
         $fail->assertOk()
             ->assertJsonPath('order.status', 'batal');
         $this->assertEquals(6.0, (float) $product->fresh()->stock_kg);
 
-        // AC #5: Customer menekan tombol Coba Bayar Ulang -> stok dialokasikan kembali & status 'menunggu_pembayaran'
+        // AC #5: Customer menekan Coba Bayar Ulang -> Snap token baru diterbitkan & stok kembali dialokasikan
         $retry = $this->actingAs($customer)->postJson(route('customer.checkout.retry', $orderId));
         $retry->assertOk()
-            ->assertJsonPath('order.status', 'menunggu_pembayaran');
+            ->assertJsonPath('order.status', 'menunggu_pembayaran')
+            ->assertJsonPath('snap_token', 'snap-token-retry-002');
         $this->assertEquals(3.0, (float) $product->fresh()->stock_kg);
+    }
+
+    public function test_invalid_midtrans_key_rolls_back_order_and_preserves_stock(): void
+    {
+        Http::fake([
+            'https://app.sandbox.midtrans.com/snap/v1/transactions' => Http::response([
+                'error' => 'Unauthorized',
+            ], 401),
+        ]);
+
+        $customer = User::create([
+            'name' => 'Qwerty Customer',
+            'email' => 'qwerty_unauth@tangkapin.id',
+            'password' => 'password',
+            'role' => 'customer',
+            'status' => 'active',
+        ]);
+
+        $product = $this->createPublishedProduct('Tuna Sirip Kuning', 65000, 5.0);
+
+        $res = $this->actingAs($customer)->postJson(route('customer.checkout.process'), [
+            'recipient_name' => 'Qwerty',
+            'phone' => '081234567890',
+            'address' => 'Jl. Pelabuhan No. 1',
+            'items' => [
+                ['product_id' => $product->product_id, 'quantity_kg' => 1.0],
+            ],
+        ]);
+
+        $res->assertStatus(422)
+            ->assertJsonPath('code', 'MIDTRANS_UNAUTHORIZED');
+
+        $this->assertSame(0, Order::count());
+        $this->assertEquals(5.0, (float) $product->fresh()->stock_kg);
     }
 
     public function test_midtrans_webhook_verifies_signature_key(): void

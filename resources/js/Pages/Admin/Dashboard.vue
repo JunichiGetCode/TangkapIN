@@ -520,7 +520,7 @@ const chartOptions = {
         </section>
 
         <!-- EVALUASI EKONOMI TAN-47 -->
-        <section class="mb-7 rounded-[19px] border border-[#E4E0D8] bg-white p-5 shadow-sm md:p-6">
+        <section id="evaluasi-ekonomi" class="mb-7 scroll-mt-24 rounded-[19px] border border-[#E4E0D8] bg-white p-5 shadow-sm md:p-6">
             <div class="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
                 <div>
                     <h2 class="text-[17px] font-extrabold text-[#14282B]">

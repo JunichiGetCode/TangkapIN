@@ -41,8 +41,36 @@ class HandleInertiaRequests extends Middleware
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),
             ],
+            'cartCount' => fn () => $this->resolveCartCount($request),
             'notifications' => fn () => $this->resolveNotifications($user),
         ];
+    }
+
+    /**
+     * Jumlah jenis item aktif pada session keranjang Customer.
+     */
+    private function resolveCartCount(Request $request): int
+    {
+        if (! $request->hasSession()) {
+            return 0;
+        }
+
+        $rawCart = $request->session()->get('cart', []);
+        if (! is_array($rawCart) || empty($rawCart)) {
+            return 0;
+        }
+
+        $count = 0;
+        foreach ($rawCart as $entry) {
+            $qty = is_array($entry)
+                ? (float) ($entry['quantity_kg'] ?? $entry['qty'] ?? 0)
+                : (float) $entry;
+            if ($qty > 0) {
+                $count++;
+            }
+        }
+
+        return $count;
     }
 
     /**

@@ -49,8 +49,8 @@ class AuthenticatedSessionController extends Controller
         // Redirect otomatis sesuai 3 role (Admin, Nelayan, Customer)
         return match ($role) {
             'admin' => redirect()->intended(route('admin.dashboard', absolute: false)),
-            'nelayan' => redirect()->intended(route('dashboard', absolute: false)), // Disiapkan untuk modul Nelayan teman tim
-            'customer' => redirect()->intended(route('customer.checkout', absolute: false)),
+            'nelayan' => redirect()->intended(route('nelayan.dashboard', absolute: false)),
+            'customer' => redirect()->intended(route('customer.katalog', absolute: false)),
             default => redirect()->intended(route('dashboard', absolute: false)),
         };
     }

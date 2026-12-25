@@ -10,7 +10,7 @@ const props = defineProps({
     },
     cartCount: {
         type: Number,
-        default: 0,
+        default: null,
     },
     searchPlaceholder: {
         type: String,
@@ -85,11 +85,18 @@ const resolveHref = (routeName, fallbackUrl) => {
     return fallbackUrl;
 };
 
+const effectiveCartCount = computed(() => {
+    if (props.cartCount !== null && props.cartCount !== undefined) {
+        return Number(props.cartCount);
+    }
+    return Number(page.props.cartCount || 0);
+});
+
 const navItems = computed(() => [
     {
         key: 'beranda',
         name: 'Beranda',
-        href: resolveHref('customer.beranda', route('customer.checkout')),
+        href: resolveHref('customer.katalog', '/katalog'),
     },
     {
         key: 'katalog',
@@ -100,12 +107,12 @@ const navItems = computed(() => [
         key: 'keranjang',
         name: 'Keranjang',
         href: resolveHref('cart.index', '/cart'),
-        badge: props.cartCount,
+        badge: effectiveCartCount.value,
     },
     {
         key: 'pesanan',
         name: 'Pesanan',
-        href: resolveHref('customer.pesanan', route('customer.checkout')),
+        href: resolveHref('customer.pesanan', '/pesanan'),
     },
 ]);
 
@@ -152,7 +159,7 @@ const isItemActive = (item) => resolvedActiveMenu.value === item.key;
         <div
             class="fixed inset-x-0 top-0 z-50 flex h-16 items-center justify-between border-b border-[#315257] bg-[#0F2F33] px-4 text-white lg:hidden"
         >
-            <Link :href="route('customer.checkout')" class="inline-flex items-center">
+            <Link :href="resolveHref('customer.katalog', '/katalog')" class="inline-flex items-center">
                 <BrandLogo variant="dark" size="sm" />
             </Link>
             <button
@@ -187,7 +194,7 @@ const isItemActive = (item) => resolvedActiveMenu.value === item.key;
             <div>
                 <!-- Brand Logo -->
                 <div class="px-1">
-                    <Link :href="route('customer.checkout')" class="inline-flex items-center">
+                    <Link :href="resolveHref('customer.katalog', '/katalog')" class="inline-flex items-center">
                         <BrandLogo variant="dark" size="md" />
                     </Link>
                 </div>

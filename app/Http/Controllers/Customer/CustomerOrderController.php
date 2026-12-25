@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Customer;
 
 use App\Http\Controllers\Controller;
 use App\Models\Order;
+use App\Services\MidtransService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -15,10 +16,29 @@ class CustomerOrderController extends Controller
     /**
      * Menampilkan halaman Riwayat Pesanan milik Customer yang sedang login.
      */
-    public function index(Request $request): Response
+    public function index(Request $request, MidtransService $midtrans): Response
     {
         $user = $request->user();
         abort_unless($user && $user->role === 'customer', 403, 'Akses khusus Customer.');
+
+        // Sinkronkan pesanan pending terbaru yang memiliki Snap Token langsung dengan Midtrans Core API
+        if ($midtrans->hasConfiguredKeys()) {
+            $pendingWithSnap = Order::with(['items', 'payment'])
+                ->where('customer_id', $user->user_id)
+                ->where('status', 'menunggu_pembayaran')
+                ->whereNotNull('snap_token')
+                ->orderByDesc('created_at')
+                ->limit(3)
+                ->get();
+
+            foreach ($pendingWithSnap as $pendingOrder) {
+                try {
+                    $midtrans->syncOrderStatus($pendingOrder, 'auto_poll');
+                } catch (\Throwable) {
+                    // Lewati jika koneksi ke Midtrans gagal sementara
+                }
+            }
+        }
 
         $statusFilter = (string) $request->input('status', 'all');
         $search = trim((string) $request->input('search', ''));
@@ -71,7 +91,7 @@ class CustomerOrderController extends Controller
     /**
      * Menampilkan halaman Detail & Pelacakan Status Pesanan milik Customer (US-32 AC 2 & AC 3).
      */
-    public function show(Request $request, string $id): Response
+    public function show(Request $request, string $id, MidtransService $midtrans): Response
     {
         $user = $request->user();
         abort_unless($user && $user->role === 'customer', 403, 'Akses khusus Customer.');
@@ -84,6 +104,19 @@ class CustomerOrderController extends Controller
             ->where('order_id', $id)
             ->where('customer_id', $user->user_id)
             ->firstOrFail();
+
+        if ($order->status === 'menunggu_pembayaran' && $order->snap_token && $midtrans->hasConfiguredKeys()) {
+            try {
+                $midtrans->syncOrderStatus($order, 'auto_poll');
+                $order->load([
+                    'customer:user_id,name,email',
+                    'items.product.catchRecord.species:species_id,name',
+                    'payment',
+                ]);
+            } catch (\Throwable) {
+                // Tetap tampilkan data terakhir jika jaringan ke Midtrans lambat
+            }
+        }
 
         return Inertia::render('Customer/Pesanan/Show', [
             'order' => $order->toOrderSummary(),
