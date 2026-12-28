@@ -5,8 +5,10 @@ namespace App\Http\Controllers\Nelayan;
 use App\Http\Controllers\Controller;
 use App\Models\CatchRecord;
 use App\Models\FishSpecies;
+use App\Models\NelayanPayout;
 use App\Models\OrderItem;
 use App\Models\Product;
+use App\Services\NelayanPayoutService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -29,7 +31,7 @@ class NelayanDashboardController extends Controller
      * AC 2: Grafik hanya memuat data tangkapan milik nelayan yang sedang masuk.
      * AC 3: Nelayan hanya dapat melihat data dan tidak dapat mengubahnya.
      */
-    public function index(Request $request): Response
+    public function index(Request $request, NelayanPayoutService $payoutService): Response
     {
         $user = $request->user();
         abort_unless($user && $user->role === 'nelayan', 403, 'Akses khusus Nelayan.');
@@ -95,6 +97,13 @@ class NelayanDashboardController extends Controller
         $rincianPendapatan = $this->getRecentIncomeDetails($user->user_id);
         $totalPendapatanPeriode = (float) collect($rincianPendapatan)->sum('pendapatan');
 
+        // 4. US-35 (AC 6): Ringkasan saldo payout & pembaruan status pencairan terbaru
+        $payoutBalance = $payoutService->getBalanceSummary($user->user_id);
+        $latestPayoutUpdate = NelayanPayout::with(['nelayan:user_id,name,email', 'processor:user_id,name'])
+            ->where('nelayan_id', $user->user_id)
+            ->orderByRaw('COALESCE(processed_at, requested_at) DESC')
+            ->first();
+
         return Inertia::render('Nelayan/Dashboard', [
             'period' => $period,
             'summary' => [
@@ -105,6 +114,16 @@ class NelayanDashboardController extends Controller
                 'totalTangkapanFormatted' => number_format($totalTangkapanBulanIni, 1, ',', '.') . ' Kg',
                 'persentaseKenaikan' => $persentaseKenaikan,
                 'bulanNama' => $now->translatedFormat('F Y'),
+            ],
+            'payoutSummary' => [
+                'available_balance' => $payoutBalance['available_balance'],
+                'available_balance_formatted' => $payoutBalance['available_balance_formatted'],
+                'pending_amount' => $payoutBalance['pending_amount'],
+                'pending_amount_formatted' => $payoutBalance['pending_amount_formatted'],
+                'pending_count' => $payoutBalance['pending_count'],
+                'approved_amount' => $payoutBalance['approved_amount'],
+                'approved_amount_formatted' => $payoutBalance['approved_amount_formatted'],
+                'latest_update' => $latestPayoutUpdate?->toPayload(),
             ],
             'abundanceTrend' => $trendData,
             'rincianPendapatan' => $rincianPendapatan,

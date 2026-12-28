@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\AdminEconomicReportPresetController;
 use App\Http\Controllers\Admin\AdminMasterDataController;
 use App\Http\Controllers\Admin\AdminOrderController;
+use App\Http\Controllers\Admin\AdminPayoutController;
 use App\Http\Controllers\Admin\AdminUserController;
 use App\Http\Controllers\Admin\ProductController;
 use App\Http\Controllers\Customer\CartController;
@@ -15,6 +16,7 @@ use App\Http\Controllers\Customer\KatalogController;
 use App\Http\Controllers\MidtransWebhookController;
 use App\Http\Controllers\Nelayan\NelayanDashboardController;
 use App\Http\Controllers\Nelayan\FishingAdvisoryController;
+use App\Http\Controllers\Nelayan\NelayanPayoutController;
 use App\Http\Controllers\Nelayan\NelayanPendapatanController;
 use App\Http\Controllers\ProfileController;
 use Illuminate\Foundation\Application;
@@ -78,6 +80,10 @@ Route::middleware(['auth'])->prefix('nelayan')->name('nelayan.')->group(function
 
     // US-25 (TAN-61): Melihat rincian pendapatan nelayan
     Route::get('/pendapatan', [NelayanPendapatanController::class, 'index'])->name('pendapatan.index');
+
+    // US-35 (TAN-75): Pengajuan dan Riwayat Penarikan Saldo Nelayan
+    Route::get('/penarikan', [NelayanPayoutController::class, 'index'])->name('penarikan.index');
+    Route::post('/penarikan', [NelayanPayoutController::class, 'store'])->name('penarikan.store');
 
     // US-34 (TAN-74): Rekomendasi Spesies dan Panduan Melaut
     Route::get('/rekomendasi', [FishingAdvisoryController::class, 'index'])->name('rekomendasi.index');
@@ -166,6 +172,11 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
     // US-11: Manajemen dan Pemrosesan Pesanan Customer
     Route::get('/pesanan', [AdminOrderController::class, 'index'])->name('admin.pesanan.index');
     Route::patch('/pesanan/{id}/tandai-dikirim', [AdminOrderController::class, 'markAsShipped'])->name('admin.pesanan.mark-shipped');
+
+    // US-35 (TAN-75): Pencairan Saldo Nelayan (Payout Management)
+    Route::get('/penarikan', [AdminPayoutController::class, 'index'])->name('admin.penarikan.index');
+    Route::patch('/penarikan/{id}/approve', [AdminPayoutController::class, 'approve'])->name('admin.penarikan.approve');
+    Route::patch('/penarikan/{id}/reject', [AdminPayoutController::class, 'reject'])->name('admin.penarikan.reject');
 
     // Master Data - Spesies Ikan (TAN-27, US-17, US-19)
     Route::get('/master-data/spesies', [AdminMasterDataController::class, 'spesiesIndex'])->name('admin.master-data.spesies');
