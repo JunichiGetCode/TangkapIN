@@ -82,32 +82,65 @@ const formatRupiah = (amount) => {
                 <div
                     v-for="product in filteredProducts"
                     :key="product.product_id"
-                    class="flex flex-col justify-between rounded-[20px] border border-[#E4E0D8] bg-white p-5 transition hover:border-[#0F2F33]/30"
+                    class="group flex flex-col justify-between overflow-hidden rounded-[20px] border border-[#E4E0D8] bg-white transition hover:border-[#0F2F33]/30 hover:shadow-sm"
                 >
                     <div>
-                        <div class="flex items-start justify-between gap-2">
-                            <h2 class="text-[14px] font-bold text-[#14282B]">
-                                {{ product.species_name }}
-                            </h2>
+                        <div class="relative h-[168px] w-full overflow-hidden bg-[#F6F4F0]">
+                            <img
+                                :src="product.image_url || '/images/seafood/hero-seafood.jpg'"
+                                :alt="product.species_name"
+                                class="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                                :class="Number(product.stock_kg) <= 0 ? 'opacity-70 grayscale-[35%]' : ''"
+                            />
                             <span
-                                class="shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-semibold"
-                                :class="
-                                    Number(product.stock_kg) > 0
-                                        ? 'bg-[#FBFAF8] text-[#14282B] border border-[#E4E0D8]'
-                                        : 'bg-red-50 text-red-700 border border-red-200'
-                                "
+                                class="absolute left-3 top-3 rounded-full px-2.5 py-1 text-[10px] font-extrabold text-white shadow-sm"
+                                :class="Number(product.stock_kg) > 0 ? 'bg-[#C2410C]' : 'bg-[#0F2F33]'"
                             >
-                                Stok {{ product.stock_kg }} kg
+                                {{ Number(product.stock_kg) > 0 ? 'Baru Dipanen' : 'Stok Habis' }}
                             </span>
                         </div>
 
-                        <p class="mt-2.5 text-[18px] font-extrabold text-[#C2410C]">
-                            {{ formatRupiah(product.price_per_kg) }}
-                            <span class="text-[11px] font-medium text-[#4A5F62]">/ kg</span>
-                        </p>
+                        <div class="p-5 pb-0">
+                            <div class="flex items-start justify-between gap-2">
+                                <div>
+                                    <p
+                                        v-if="product.category_label"
+                                        class="text-[10px] font-extrabold uppercase tracking-[0.4px] text-[#768789]"
+                                    >
+                                        {{ product.category_label }}
+                                    </p>
+                                    <h2 class="mt-0.5 text-[14px] font-bold text-[#14282B]">
+                                        {{ product.species_name }}
+                                    </h2>
+                                </div>
+                                <span
+                                    class="shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-semibold"
+                                    :class="
+                                        Number(product.stock_kg) > 0
+                                            ? 'bg-[#FBFAF8] text-[#14282B] border border-[#E4E0D8]'
+                                            : 'bg-red-50 text-red-700 border border-red-200'
+                                    "
+                                >
+                                    Stok {{ product.stock_kg }} kg
+                                </span>
+                            </div>
+
+                            <div class="mt-2.5 flex items-baseline justify-between gap-2">
+                                <p class="text-[18px] font-extrabold text-[#C2410C]">
+                                    {{ formatRupiah(product.price_per_kg) }}
+                                    <span class="text-[11px] font-medium text-[#4A5F62]">/ kg</span>
+                                </p>
+                                <span
+                                    v-if="product.capture_date_formatted && product.capture_date_formatted !== '-'"
+                                    class="text-[10px] text-[#768789]"
+                                >
+                                    {{ product.capture_date_formatted }}
+                                </span>
+                            </div>
+                        </div>
                     </div>
 
-                    <div class="mt-4 border-t border-[#E4E0D8]/70 pt-4">
+                    <div class="mx-5 mb-5 mt-4 border-t border-[#E4E0D8]/70 pt-4">
                         <AddToCartControl
                             :product-id="product.product_id"
                             :species-name="product.species_name"

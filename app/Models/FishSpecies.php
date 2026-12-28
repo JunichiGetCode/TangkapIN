@@ -19,6 +19,7 @@ class FishSpecies extends Model
     protected $fillable = [
         'name',
         'description',
+        'image_path',
         'weight_kg',
         'capture_date',
     ];
@@ -29,6 +30,29 @@ class FishSpecies extends Model
             'weight_kg' => 'decimal:2',
             'capture_date' => 'date',
         ];
+    }
+
+    /**
+     * Mengembalikan URL gambar publik yang valid untuk spesies ini.
+     * Prioritas: file upload/path di database -> fallback peta gambar lokal berdasarkan nama.
+     */
+    public function resolveImageUrl(): string
+    {
+        $path = trim((string) ($this->image_path ?? ''));
+
+        if ($path !== '') {
+            if (
+                str_starts_with($path, 'http://') ||
+                str_starts_with($path, 'https://') ||
+                str_starts_with($path, '/')
+            ) {
+                return $path;
+            }
+
+            return '/storage/' . ltrim($path, '/');
+        }
+
+        return Product::resolveSpeciesImageUrl((string) $this->name);
     }
 
     public function catchRecords(): HasMany

@@ -26,17 +26,9 @@ class KatalogController extends Controller
         }
 
         $products = Product::with('catchRecord.species')
-            ->where('is_published', true)
+            ->published()
             ->get()
-            ->map(function (Product $product) use ($cartQtyMap) {
-                return [
-                    'product_id' => $product->product_id,
-                    'species_name' => $product->catchRecord?->species?->name ?? 'Hasil Laut Segar',
-                    'price_per_kg' => (float) $product->price_per_kg,
-                    'stock_kg' => (float) $product->stock_kg,
-                    'current_cart_qty_kg' => (float) ($cartQtyMap[$product->product_id] ?? 0),
-                ];
-            })
+            ->map(fn (Product $product) => $product->toCatalogItem((float) ($cartQtyMap[$product->product_id] ?? 0)))
             ->values();
 
         return Inertia::render('Customer/Katalog', [
