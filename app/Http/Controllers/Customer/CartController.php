@@ -123,7 +123,7 @@ class CartController extends Controller
         return $this->successResponse($request, 'Seluruh isi keranjang dikosongkan.');
     }
 
-    private function buildCartPayload(Request $request): array
+    public function buildCartPayload(Request $request): array
     {
         $rawCart = $request->session()->get('cart', []);
         if (! is_array($rawCart) || empty($rawCart)) {

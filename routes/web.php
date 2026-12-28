@@ -9,6 +9,7 @@ use App\Http\Controllers\Admin\AdminUserController;
 use App\Http\Controllers\Admin\ProductController;
 use App\Http\Controllers\Customer\CartController;
 use App\Http\Controllers\Customer\CustomerCheckoutController;
+use App\Http\Controllers\Customer\CustomerDashboardController;
 use App\Http\Controllers\Customer\CustomerOrderController;
 use App\Http\Controllers\Customer\KatalogController;
 use App\Http\Controllers\MidtransWebhookController;
@@ -52,7 +53,7 @@ Route::get('/dashboard', function () {
     return match ($user->role) {
         'admin'    => redirect()->route('admin.dashboard'),
         'nelayan'  => redirect()->route('nelayan.dashboard'),
-        'customer' => redirect()->route('customer.katalog'),
+        'customer' => redirect()->route('customer.beranda'),
         default    => redirect()->route('login'),
     };
 })->middleware(['auth', 'verified'])->name('dashboard');
@@ -86,6 +87,8 @@ Route::middleware(['auth'])->prefix('nelayan')->name('nelayan.')->group(function
 // 1B. PORTAL CUSTOMER (Role: customer)
 // =========================================================================
 Route::middleware(['auth'])->group(function () {
+
+    Route::get('/beranda', [CustomerDashboardController::class, 'index'])->name('customer.beranda');
 
     Route::get('/katalog', [KatalogController::class, 'index'])->name('customer.katalog');
 

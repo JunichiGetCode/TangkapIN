@@ -97,52 +97,82 @@ class DatabaseSeeder extends Seeder
         // 2. Master Data Spesies Ikan
         $tuna = FishSpecies::firstOrCreate(
             ['name' => 'Ikan Tuna Sirip Kuning'],
-            ['description' => 'Ikan pelagis berukuran besar dengan daging berkualitas tinggi, cocok untuk sashimi dan ekspor.']
+            [
+                'description' => 'Ikan pelagis berukuran besar dengan daging berkualitas tinggi, cocok untuk sashimi dan ekspor.',
+                'image_path' => '/images/seafood/tuna-sirip-kuning.jpg',
+            ]
         );
 
         $tongkol = FishSpecies::firstOrCreate(
             ['name' => 'Ikan Tongkol'],
-            ['description' => 'Ikan konsumsi populer dengan tekstur daging padat dan bernutrisi tinggi.']
+            [
+                'description' => 'Ikan konsumsi populer dengan tekstur daging padat dan bernutrisi tinggi.',
+                'image_path' => '/images/seafood/ikan-tongkol.jpg',
+            ]
         );
 
         $cakalang = FishSpecies::firstOrCreate(
             ['name' => 'Ikan Cakalang'],
-            ['description' => 'Bahan baku utama ikan asap dan olahan laut khas nusantara.']
+            [
+                'description' => 'Bahan baku utama ikan asap dan olahan laut khas nusantara.',
+                'image_path' => '/images/seafood/ikan-cakalang.jpg',
+            ]
         );
 
         $kakap = FishSpecies::firstOrCreate(
             ['name' => 'Ikan Kakap Merah'],
-            ['description' => 'Ikan karang dengan rasa gurih lembut, komoditas favorit restoran hidangan laut.']
+            [
+                'description' => 'Ikan karang dengan rasa gurih lembut, komoditas favorit restoran hidangan laut.',
+                'image_path' => '/images/seafood/kakap-merah.jpg',
+            ]
         );
 
         $kembung = FishSpecies::firstOrCreate(
             ['name' => 'Ikan Kembung'],
-            ['description' => 'Ikan air laut kaya omega-3 yang terjangkau dan digemari masyarakat luas.']
+            [
+                'description' => 'Ikan air laut kaya omega-3 yang terjangkau dan digemari masyarakat luas.',
+                'image_path' => '/images/seafood/ikan-kembung.jpg',
+            ]
         );
 
         $udang = FishSpecies::firstOrCreate(
             ['name' => 'Udang Windu'],
-            ['description' => 'Udang laut berukuran besar dengan rasa manis, komoditas ekspor unggulan.']
+            [
+                'description' => 'Udang laut berukuran besar dengan rasa manis, komoditas ekspor unggulan.',
+                'image_path' => '/images/seafood/udang-windu.jpg',
+            ]
         );
 
         $rajungan = FishSpecies::firstOrCreate(
             ['name' => 'Rajungan'],
-            ['description' => 'Kepiting laut dengan daging lembut dan gurih, banyak diolah menjadi produk kaleng.']
+            [
+                'description' => 'Kepiting laut dengan daging lembut dan gurih, banyak diolah menjadi produk kaleng.',
+                'image_path' => '/images/seafood/rajungan.jpg',
+            ]
         );
 
         $cumi = FishSpecies::firstOrCreate(
             ['name' => 'Cumi Segar'],
-            ['description' => 'Cumi laut segar yang kaya protein, bisa diolah menjadi berbagai masakan.']
+            [
+                'description' => 'Cumi laut segar yang kaya protein, bisa diolah menjadi berbagai masakan.',
+                'image_path' => '/images/seafood/cumi-segar.jpg',
+            ]
         );
 
         $kerapu = FishSpecies::firstOrCreate(
             ['name' => 'Kerapu Macan'],
-            ['description' => 'Ikan karang premium dengan nilai ekonomi tinggi dan permintaan ekspor besar.']
+            [
+                'description' => 'Ikan karang premium dengan nilai ekonomi tinggi dan permintaan ekspor besar.',
+                'image_path' => '/images/seafood/kerapu-macan.jpg',
+            ]
         );
 
         $lobster = FishSpecies::firstOrCreate(
             ['name' => 'Lobster Pasir'],
-            ['description' => 'Lobster laut yang diminati pasar Asia, bernilai jual sangat tinggi.']
+            [
+                'description' => 'Lobster laut yang diminati pasar Asia, bernilai jual sangat tinggi.',
+                'image_path' => '/images/seafood/lobster-pasir.jpg',
+            ]
         );
 
         // 3. Contoh Data Tangkapan Awal (Catch Records)

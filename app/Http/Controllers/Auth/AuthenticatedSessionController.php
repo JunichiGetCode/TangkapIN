@@ -50,7 +50,7 @@ class AuthenticatedSessionController extends Controller
         return match ($role) {
             'admin' => redirect()->intended(route('admin.dashboard', absolute: false)),
             'nelayan' => redirect()->intended(route('nelayan.dashboard', absolute: false)),
-            'customer' => redirect()->intended(route('customer.katalog', absolute: false)),
+            'customer' => redirect()->intended(route('customer.beranda', absolute: false)),
             default => redirect()->intended(route('dashboard', absolute: false)),
         };
     }

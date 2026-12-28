@@ -96,7 +96,7 @@ const navItems = computed(() => [
     {
         key: 'beranda',
         name: 'Beranda',
-        href: resolveHref('customer.katalog', '/katalog'),
+        href: resolveHref('customer.beranda', '/beranda'),
     },
     {
         key: 'katalog',
