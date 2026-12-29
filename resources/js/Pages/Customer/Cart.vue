@@ -14,6 +14,9 @@ const props = defineProps({
             item_count: 0,
             total_weight_kg: 0,
             total_price: 0,
+            shipping_rate_per_kg: 5000,
+            shipping_fee: 0,
+            grand_total: 0,
         }),
     },
     isEmpty: {
@@ -258,9 +261,26 @@ const handleClearCart = () => {
                             <dt>Total Berat</dt>
                             <dd class="font-semibold text-stone-800">{{ summary.total_weight_kg }} kg</dd>
                         </div>
+                        <div class="flex justify-between text-stone-500">
+                            <dt>Subtotal Produk</dt>
+                            <dd class="font-semibold text-stone-800">{{ formatRupiah(summary.total_price) }}</dd>
+                        </div>
+                        <div class="flex justify-between text-stone-500">
+                            <dt>
+                                Biaya Pengiriman
+                                <span class="block text-[11px] text-stone-400">
+                                    {{ formatRupiah(summary.shipping_rate_per_kg || 5000) }} / kg
+                                </span>
+                            </dt>
+                            <dd class="font-semibold text-stone-800">
+                                {{ formatRupiah(summary.shipping_fee ?? Math.round((summary.total_weight_kg || 0) * 5000)) }}
+                            </dd>
+                        </div>
                         <div class="flex justify-between border-t border-stone-100 pt-3.5 text-base font-bold text-stone-900">
-                            <dt>Total Harga Belanjaan</dt>
-                            <dd class="text-[#C84B11]">{{ formatRupiah(summary.total_price) }}</dd>
+                            <dt>Estimasi Total</dt>
+                            <dd class="text-[#C84B11]">
+                                {{ formatRupiah(summary.grand_total ?? (Number(summary.total_price || 0) + Math.round((summary.total_weight_kg || 0) * 5000))) }}
+                            </dd>
                         </div>
                     </dl>
 

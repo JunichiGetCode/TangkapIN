@@ -18,7 +18,16 @@ use Inertia\Response;
 
 class CustomerCheckoutController extends Controller
 {
-    private const DEFAULT_SHIPPING_FEE = 45000.00;
+    public const SHIPPING_FEE_PER_KG = 5000.00;
+
+    public static function calculateShippingFee(float $totalWeightKg): float
+    {
+        if ($totalWeightKg <= 0) {
+            return 0.0;
+        }
+
+        return round($totalWeightKg * self::SHIPPING_FEE_PER_KG, 2);
+    }
 
     /**
      * US-30 (TAN-69): Halaman Checkout & Ringkasan Belanja Customer.
@@ -78,14 +87,17 @@ class CustomerCheckoutController extends Controller
         $cartItems = $this->resolveCheckoutItems($request, $activeOrder);
 
         $subtotalProduk = (float) collect($cartItems)->sum('subtotal');
-        $totalBeratKg = (float) collect($cartItems)->sum('quantity_kg');
-        $shippingFee = count($cartItems) > 0 ? self::DEFAULT_SHIPPING_FEE : 0.0;
-        $grandTotal = $subtotalProduk + $shippingFee;
+        $totalBeratKg = round((float) collect($cartItems)->sum('quantity_kg'), 2);
+        $shippingFee = $activeOrder
+            ? (float) $activeOrder['shipping_fee']
+            : self::calculateShippingFee($totalBeratKg);
+        $grandTotal = round($subtotalProduk + $shippingFee, 2);
 
         return Inertia::render('Customer/Checkout', [
             'cartItems' => $cartItems,
             'summary' => [
                 'subtotal_produk' => $subtotalProduk,
+                'shipping_rate_per_kg' => self::SHIPPING_FEE_PER_KG,
                 'shipping_fee' => $shippingFee,
                 'total_weight_kg' => $totalBeratKg,
                 'grand_total' => $grandTotal,
@@ -185,7 +197,8 @@ class CustomerCheckoutController extends Controller
                     ];
                 }
 
-                $shippingFee = self::DEFAULT_SHIPPING_FEE;
+                $totalWeightKg = round((float) collect($preparedItems)->sum('quantity_kg'), 2);
+                $shippingFee = self::calculateShippingFee($totalWeightKg);
                 $grandTotal = round($subtotalProduk + $shippingFee, 2);
 
                 $formattedAddress = sprintf(
@@ -428,13 +441,16 @@ class CustomerCheckoutController extends Controller
                     ];
                 })->all();
 
+                $totalWeightKg = round((float) collect($preparedItems)->sum('quantity_kg'), 2);
+                $shippingFee = self::calculateShippingFee($totalWeightKg);
+
                 $parsedShipping = Order::parseShippingDetails((string) $lockedOrder->shipping_address, $user->name ?? '');
 
                 $snap = $midtrans->createSnapTransaction(
                     $lockedOrder,
                     $user,
                     $preparedItems,
-                    self::DEFAULT_SHIPPING_FEE,
+                    $shippingFee,
                     [
                         'recipient_name' => $parsedShipping['recipient_name'] ?? $user->name,
                         'phone' => ($parsedShipping['recipient_phone'] ?? '-') !== '-' ? $parsedShipping['recipient_phone'] : '',

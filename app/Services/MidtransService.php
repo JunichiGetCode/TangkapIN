@@ -96,11 +96,13 @@ class MidtransService
         }
 
         if ($shippingFee > 0) {
+            $totalWeightKg = round((float) array_sum(array_column($preparedItems, 'quantity_kg')), 2);
+            $weightLabel = rtrim(rtrim(number_format($totalWeightKg, 2, ',', '.'), '0'), ',');
             $itemDetails[] = [
                 'id' => 'SHIPPING',
                 'price' => (int) round($shippingFee),
                 'quantity' => 1,
-                'name' => 'Biaya Pengiriman Cold-Chain',
+                'name' => mb_substr("Ongkir ({$weightLabel} Kg x Rp5.000)", 0, 50),
             ];
         }
 

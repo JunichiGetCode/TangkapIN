@@ -168,6 +168,9 @@ class CustomerCheckoutTest extends TestCase
 
         $res->assertStatus(201)
             ->assertJsonPath('order.status', 'menunggu_pembayaran')
+            ->assertJsonPath('order.subtotal_produk', 210000)
+            ->assertJsonPath('order.shipping_fee', 10000)
+            ->assertJsonPath('order.total_amount', 220000)
             ->assertJsonPath('snap_token', '66e4fa55-fdac-4ef9-91b5-733b97d1b862');
 
         $orderId = $res->json('order.order_id');
@@ -285,6 +288,49 @@ class CustomerCheckoutTest extends TestCase
 
         $this->assertSame(0, Order::count());
         $this->assertEquals(5.0, (float) $product->fresh()->stock_kg);
+    }
+
+    public function test_shipping_fee_is_calculated_at_5000_per_kg_across_multiple_items(): void
+    {
+        Http::fake([
+            'https://app.sandbox.midtrans.com/snap/v1/transactions' => Http::response([
+                'token' => 'snap-token-ongkir-per-kg',
+                'redirect_url' => 'https://app.sandbox.midtrans.com/snap/v2/vtweb/snap-token-ongkir-per-kg',
+            ], 201),
+        ]);
+
+        $customer = User::create([
+            'name' => 'Pembeli Ongkir',
+            'email' => 'ongkir@tangkapin.id',
+            'password' => 'password',
+            'role' => 'customer',
+            'status' => 'active',
+        ]);
+
+        $tuna = $this->createPublishedProduct('Tuna Segar', 60000, 10.0);
+        $cumi = $this->createPublishedProduct('Cumi Segar', 80000, 10.0);
+
+        // 2.5 Kg Tuna (150.000) + 1.5 Kg Cumi (120.000) = 4 Kg -> ongkir 4 x 5.000 = 20.000, total = 290.000
+        $res = $this->actingAs($customer)->postJson(route('customer.checkout.process'), [
+            'recipient_name' => 'Pembeli Ongkir',
+            'phone' => '081234567890',
+            'address' => 'Jl. Pelabuhan Baru No. 9, Semarang',
+            'items' => [
+                ['product_id' => $tuna->product_id, 'quantity_kg' => 2.5],
+                ['product_id' => $cumi->product_id, 'quantity_kg' => 1.5],
+            ],
+        ]);
+
+        $res->assertStatus(201)
+            ->assertJsonPath('order.subtotal_produk', 270000)
+            ->assertJsonPath('order.shipping_fee', 20000)
+            ->assertJsonPath('order.total_weight_kg', 4)
+            ->assertJsonPath('order.total_amount', 290000);
+
+        Http::assertSent(function ($request) {
+            return $request->url() === 'https://app.sandbox.midtrans.com/snap/v1/transactions'
+                && (int) $request['transaction_details']['gross_amount'] === 290000;
+        });
     }
 
     public function test_midtrans_webhook_verifies_signature_key(): void

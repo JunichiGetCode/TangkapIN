@@ -13,7 +13,8 @@ const props = defineProps({
         type: Object,
         default: () => ({
             subtotal_produk: 0,
-            shipping_fee: 45000,
+            shipping_rate_per_kg: 5000,
+            shipping_fee: 0,
             total_weight_kg: 0,
             grand_total: 0,
             item_count: 0,
@@ -195,14 +196,20 @@ const subtotalProduk = computed(() => {
     return Number(props.summary.subtotal_produk || 0);
 });
 
-const shippingFee = computed(() => {
-    if (currentOrder.value) return Number(currentOrder.value.shipping_fee || 0);
-    return displayedItems.value.length > 0 ? Number(props.summary.shipping_fee || 45000) : 0;
-});
+const shippingRatePerKg = computed(() => Number(props.summary.shipping_rate_per_kg || 5000));
 
 const totalWeightKg = computed(() => {
     if (currentOrder.value) return Number(currentOrder.value.total_weight_kg || 0);
     return Number(props.summary.total_weight_kg || 0);
+});
+
+const shippingFee = computed(() => {
+    if (currentOrder.value) return Number(currentOrder.value.shipping_fee || 0);
+    if (displayedItems.value.length === 0) return 0;
+    if (props.summary.shipping_fee !== undefined && props.summary.shipping_fee !== null) {
+        return Number(props.summary.shipping_fee);
+    }
+    return Math.round(totalWeightKg.value * shippingRatePerKg.value);
 });
 
 const grandTotal = computed(() => {
@@ -1121,7 +1128,12 @@ const handleRetryPayment = async () => {
                         <span class="font-bold text-[#14282B]">{{ formatRupiah(subtotalProduk) }}</span>
                     </div>
                     <div class="flex items-center justify-between">
-                        <span class="text-[#4A5F62]">Biaya pengiriman</span>
+                        <div>
+                            <span class="text-[#4A5F62]">Biaya pengiriman</span>
+                            <span class="block text-[10px] text-[#78898B]">
+                                {{ formatRupiah(shippingRatePerKg) }}/Kg × {{ formatKg(totalWeightKg) }}
+                            </span>
+                        </div>
                         <span class="font-bold text-[#14282B]">{{ formatRupiah(shippingFee) }}</span>
                     </div>
                     <div class="flex items-center justify-between">
