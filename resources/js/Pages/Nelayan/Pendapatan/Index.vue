@@ -1,6 +1,6 @@
 <script setup>
 import { computed, reactive } from 'vue';
-import { Head, router } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import NelayanLayout from '@/Layouts/NelayanLayout.vue';
 
 const props = defineProps({
@@ -82,16 +82,25 @@ const pilihCepat = (jenis) => {
     <NelayanLayout activeMenu="pendapatan">
         <div class="min-h-screen bg-[#F6F4F0] p-6 sm:p-9 lg:p-10 font-sans">
             <!-- Header Section -->
-            <div class="border-b border-[#E4E0D8] pb-6">
-                <span class="text-[9px] font-extrabold tracking-[1.2px] text-[#C2410C] uppercase">
-                    LAPORAN KEUANGAN
-                </span>
-                <h1 class="mt-1 text-[26px] sm:text-[28px] font-extrabold tracking-[-0.6px] text-[#14282B]">
-                    Pendapatan Saya
-                </h1>
-                <p class="mt-1 text-[12px] font-medium text-[#4A5F62]">
-                    Rincian pendapatan dari hasil tangkapan yang sudah laku terjual.
-                </p>
+            <div class="flex flex-col gap-4 border-b border-[#E4E0D8] pb-6 sm:flex-row sm:items-end sm:justify-between">
+                <div>
+                    <span class="text-[9px] font-extrabold tracking-[1.2px] text-[#C2410C] uppercase">
+                        LAPORAN KEUANGAN
+                    </span>
+                    <h1 class="mt-1 text-[26px] sm:text-[28px] font-extrabold tracking-[-0.6px] text-[#14282B]">
+                        Pendapatan Saya
+                    </h1>
+                    <p class="mt-1 text-[12px] font-medium text-[#4A5F62]">
+                        Rincian pendapatan dari hasil tangkapan yang sudah laku terjual.
+                    </p>
+                </div>
+
+                <Link
+                    :href="route('nelayan.penarikan.index')"
+                    class="inline-flex h-[42px] items-center justify-center rounded-xl bg-[#C2410C] px-4 text-[11px] font-extrabold text-white shadow-sm transition hover:bg-[#A93809]"
+                >
+                    Ajukan Penarikan Saldo
+                </Link>
             </div>
 
             <div class="mt-6 space-y-6">

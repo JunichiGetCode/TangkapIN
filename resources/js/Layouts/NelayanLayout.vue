@@ -48,6 +48,12 @@ const menuItems = [
         icon: 'pendapatan',
     },
     {
+        name: 'Penarikan Saldo',
+        route: 'nelayan.penarikan.index',
+        urlPrefix: '/nelayan/penarikan',
+        icon: 'penarikan',
+    },
+    {
     name: 'Rekomendasi Ikan',
     route: 'nelayan.rekomendasi.index',
     urlPrefix: '/nelayan/rekomendasi',
@@ -164,6 +170,19 @@ const isActive = (item) => {
                                     stroke-width="1.8"
                                 >
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                </svg>
+
+                                <!-- Penarikan Saldo Icon -->
+                                <svg
+                                    v-else-if="item.icon === 'penarikan'"
+                                    class="h-5 w-5 shrink-0"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    viewBox="0 0 24 24"
+                                    stroke-width="1.8"
+                                >
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 7.5A2.5 2.5 0 0 1 5.5 5h13A2.5 2.5 0 0 1 21 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 16.5v-9Z" />
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M16 12h5" />
                                 </svg>
 
 <!-- Rekomendasi Ikan Icon -->

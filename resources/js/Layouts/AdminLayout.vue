@@ -57,6 +57,7 @@ const menuItems = [
     { name: 'Data Panen',         route: 'admin.panen.index',         urlPrefix: '/admin/data-panen',  icon: 'panen'     },
     { name: 'Etalase',            route: 'admin.products.index',      urlPrefix: '/admin/etalase',     icon: 'etalase'   },
     { name: 'Pesanan & Logistik', route: 'admin.pesanan.index',       urlPrefix: '/admin/pesanan',     icon: 'pesanan'   },
+    { name: 'Penarikan',          route: 'admin.penarikan.index',     urlPrefix: '/admin/penarikan',   icon: 'penarikan' },
     { name: 'Evaluasi Ekonomi',   route: 'admin.dashboard',           hash: '#evaluasi-ekonomi',       urlPrefix: '/admin/evaluasi',    icon: 'evaluasi'  },
     { name: 'Master Data',        route: 'admin.master-data.spesies', urlPrefix: '/admin/master-data', icon: 'master'    },
     { name: 'Pengguna',           route: 'admin.pengguna.index',      urlPrefix: '/admin/pengguna',    icon: 'pengguna'  },
@@ -169,6 +170,22 @@ const isActive = (item) => {
                                     <circle cx="18.5" cy="18.5" r="2.5" />
                                 </svg>
 
+                                <!-- Penarikan / Pencairan Dana Icon -->
+                                <svg
+                                    v-else-if="item.icon === 'penarikan'"
+                                    class="h-[18px] w-[18px] shrink-0"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    stroke-width="2"
+                                    stroke-linecap="round"
+                                    stroke-linejoin="round"
+                                >
+                                    <path d="M21 12V7H5a2 2 0 0 1 0-4h14v4" />
+                                    <path d="M3 5v14a2 2 0 0 0 2 2h16v-5" />
+                                    <path d="M18 12a2 2 0 0 0 0 4h4v-4Z" />
+                                </svg>
+
                                 <!-- Evaluasi Ekonomi Icon -->
                                 <svg
                                     v-else-if="item.icon === 'evaluasi'"
@@ -218,7 +235,18 @@ const isActive = (item) => {
                                     <path d="M16 3.13a4 4 0 0 1 0 7.75" />
                                 </svg>
 
-                                <span>{{ item.name }}</span>
+                                <span class="flex-1">{{ item.name }}</span>
+                                <span
+                                    v-if="item.icon === 'penarikan' && (notifications.pendingPayoutsCount || 0) > 0"
+                                    class="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 text-[10px] font-extrabold"
+                                    :class="
+                                        isActive(item)
+                                            ? 'bg-white/25 text-white'
+                                            : 'bg-[#C2410C] text-white'
+                                    "
+                                >
+                                    {{ notifications.pendingPayoutsCount }}
+                                </span>
                             </Link>
                         </li>
                     </ul>
@@ -326,37 +354,62 @@ const isActive = (item) => {
                         >
                             <div class="flex items-center justify-between border-b border-[#E4E0D8] bg-[#FBFAF8] px-4 py-3">
                                 <span class="text-[11px] font-extrabold text-[#14282B]">
-                                    Notifikasi Pesanan Lunas
+                                    Notifikasi Admin
                                 </span>
-                                <span class="rounded-full bg-[#D3F0DC] px-2 py-0.5 text-[9px] font-extrabold text-[#14532D]">
-                                    {{ notifications.count }} Lunas
+                                <span class="rounded-full bg-[#F9E5DE] px-2 py-0.5 text-[9px] font-extrabold text-[#B6380C]">
+                                    {{ notifications.count }} Perlu Aksi
                                 </span>
                             </div>
                             <div class="max-h-64 divide-y divide-[#F3F2EE] overflow-y-auto">
                                 <Link
                                     v-for="item in notifications.items"
-                                    :key="item.order_id"
-                                    :href="route('admin.pesanan.index', { status: 'lunas' })"
+                                    :key="item.id || item.order_id || item.payout_id"
+                                    :href="
+                                        item.type === 'payout'
+                                            ? route('admin.penarikan.index', { status: 'menunggu' })
+                                            : route('admin.pesanan.index', { status: 'lunas' })
+                                    "
                                     @click="showNotifications = false"
                                     class="block px-4 py-3 transition hover:bg-[#FAF9F7]"
                                 >
-                                    <p class="text-[11px] font-bold text-[#14282B]">{{ item.title }}</p>
+                                    <div class="flex items-center justify-between gap-2">
+                                        <p class="text-[11px] font-bold text-[#14282B]">{{ item.title }}</p>
+                                        <span
+                                            class="shrink-0 rounded-full px-2 py-0.5 text-[8px] font-extrabold uppercase"
+                                            :class="
+                                                item.type === 'payout'
+                                                    ? 'bg-[#FFF2D6] text-[#8A6118]'
+                                                    : 'bg-[#D3F0DC] text-[#14532D]'
+                                            "
+                                        >
+                                            {{ item.type === 'payout' ? 'Payout' : 'Lunas' }}
+                                        </span>
+                                    </div>
                                     <p class="mt-0.5 text-[10px] text-[#4A5F62]">{{ item.subtitle }}</p>
                                 </Link>
                                 <div
                                     v-if="notifications.items.length === 0"
                                     class="px-4 py-6 text-center text-[11px] text-[#4A5F62]"
                                 >
-                                    Belum ada pesanan lunas baru.
+                                    Belum ada notifikasi pesanan atau pencairan baru.
                                 </div>
                             </div>
-                            <Link
-                                :href="route('admin.pesanan.index')"
-                                @click="showNotifications = false"
-                                class="block border-t border-[#E4E0D8] bg-[#FBFAF8] px-4 py-2.5 text-center text-[10px] font-extrabold text-[#C2410C] hover:bg-[#F6F4F0]"
-                            >
-                                Buka Halaman Pesanan &amp; Logistik
-                            </Link>
+                            <div class="grid grid-cols-2 divide-x divide-[#E4E0D8] border-t border-[#E4E0D8] bg-[#FBFAF8]">
+                                <Link
+                                    :href="route('admin.pesanan.index')"
+                                    @click="showNotifications = false"
+                                    class="block px-3 py-2.5 text-center text-[10px] font-extrabold text-[#14282B] hover:bg-[#F6F4F0]"
+                                >
+                                    Pesanan
+                                </Link>
+                                <Link
+                                    :href="route('admin.penarikan.index')"
+                                    @click="showNotifications = false"
+                                    class="block px-3 py-2.5 text-center text-[10px] font-extrabold text-[#C2410C] hover:bg-[#F6F4F0]"
+                                >
+                                    Pencairan Dana
+                                </Link>
+                            </div>
                         </div>
                     </div>
 
