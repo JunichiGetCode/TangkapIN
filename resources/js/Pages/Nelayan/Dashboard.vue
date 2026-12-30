@@ -1,6 +1,6 @@
 <script setup>
-import { computed, ref } from 'vue';
-import { Head, router, usePage } from '@inertiajs/vue3';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import NelayanLayout from '@/Layouts/NelayanLayout.vue';
 
 const props = defineProps({
@@ -11,6 +11,19 @@ const props = defineProps({
     summary: {
         type: Object,
         default: () => ({}),
+    },
+    payoutSummary: {
+        type: Object,
+        default: () => ({
+            available_balance: 0,
+            available_balance_formatted: 'Rp 0',
+            pending_amount: 0,
+            pending_amount_formatted: 'Rp 0',
+            pending_count: 0,
+            approved_amount: 0,
+            approved_amount_formatted: 'Rp 0',
+            latest_update: null,
+        }),
     },
 abundanceTrend: {
     type: Object,
@@ -35,6 +48,34 @@ abundanceTrend: {
 
 const page = usePage();
 const user = computed(() => page.props.auth?.user || { name: 'Pak Samidi' });
+const notifications = computed(() => page.props.notifications || { count: 0, items: [] });
+const showNotifications = ref(false);
+const notificationRef = ref(null);
+let statusPollTimer = null;
+
+const handleOutsideClick = (event) => {
+    if (showNotifications.value && notificationRef.value && !notificationRef.value.contains(event.target)) {
+        showNotifications.value = false;
+    }
+};
+
+onMounted(() => {
+    document.addEventListener('click', handleOutsideClick);
+    statusPollTimer = setInterval(() => {
+        if (document.visibilityState === 'visible') {
+            router.reload({
+                only: ['payoutSummary', 'notifications'],
+                preserveScroll: true,
+                preserveState: true,
+            });
+        }
+    }, 15000);
+});
+
+onUnmounted(() => {
+    document.removeEventListener('click', handleOutsideClick);
+    clearInterval(statusPollTimer);
+});
 
 const periods = [
     { key: 'harian', label: 'Harian' },
@@ -85,19 +126,84 @@ const clearHoveredBar = () => {
                     </p>
                 </div>
 
-                <!-- Notification Bell Button -->
+                <!-- Notification Bell Button & Dropdown (US-35 AC 6) -->
                 <div class="flex items-center gap-3">
-                    <button
-                        type="button"
-                        aria-label="Lihat notifikasi"
-                        class="relative flex h-[44px] w-[44px] items-center justify-center rounded-full border border-[#E4E0D8] bg-white text-[#4A5F62] shadow-sm transition hover:bg-gray-50 focus:outline-none"
+                    <Link
+                        :href="route('nelayan.penarikan.index')"
+                        class="inline-flex items-center gap-2 rounded-full bg-[#C2410C] px-4 py-2.5 text-[11px] font-extrabold text-white shadow-sm transition hover:bg-[#A93809]"
                     >
-                        <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
-                        </svg>
-                        <!-- Red Notification Dot -->
-                        <span class="absolute top-2.5 right-2.5 h-2 w-2 rounded-full border border-white bg-[#D23E2A]"></span>
-                    </button>
+                        <span>Tarik Saldo</span>
+                    </Link>
+
+                    <div ref="notificationRef" class="relative">
+                        <button
+                            type="button"
+                            aria-label="Lihat notifikasi"
+                            @click="showNotifications = !showNotifications"
+                            class="relative flex h-[44px] w-[44px] items-center justify-center rounded-full border border-[#E4E0D8] bg-white text-[#4A5F62] shadow-sm transition hover:bg-gray-50 focus:outline-none"
+                        >
+                            <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+                            </svg>
+                            <span
+                                v-if="notifications.count > 0"
+                                class="absolute top-2.5 right-2.5 h-2 w-2 rounded-full border border-white bg-[#D23E2A]"
+                            ></span>
+                        </button>
+
+                        <div
+                            v-if="showNotifications"
+                            class="absolute right-0 z-50 mt-2 w-80 overflow-hidden rounded-2xl border border-[#E4E0D8] bg-white shadow-xl"
+                        >
+                            <div class="flex items-center justify-between border-b border-[#E4E0D8] bg-[#FBFAF8] px-4 py-3">
+                                <span class="text-[11px] font-extrabold text-[#14282B]">
+                                    Status Pencairan Saldo
+                                </span>
+                                <span class="rounded-full bg-[#FAE4DA] px-2 py-0.5 text-[9px] font-extrabold text-[#C2410C]">
+                                    {{ notifications.items.length }} Riwayat
+                                </span>
+                            </div>
+                            <div class="max-h-64 divide-y divide-[#F3F2EE] overflow-y-auto">
+                                <Link
+                                    v-for="item in notifications.items"
+                                    :key="item.id"
+                                    :href="route('nelayan.penarikan.index')"
+                                    @click="showNotifications = false"
+                                    class="block px-4 py-3 transition hover:bg-[#FAF9F7]"
+                                >
+                                    <div class="flex items-center justify-between gap-2">
+                                        <p class="text-[11px] font-bold text-[#14282B]">{{ item.title }}</p>
+                                        <span
+                                            class="shrink-0 rounded-full px-2 py-0.5 text-[8px] font-extrabold"
+                                            :class="
+                                                item.status === 'disetujui'
+                                                    ? 'bg-[#D3F0DC] text-[#14532D]'
+                                                    : item.status === 'ditolak'
+                                                        ? 'bg-[#FBE8E4] text-[#A33B2C]'
+                                                        : 'bg-[#FFF2D6] text-[#8A6118]'
+                                            "
+                                        >
+                                            {{ item.status_label }}
+                                        </span>
+                                    </div>
+                                    <p class="mt-0.5 text-[10px] text-[#4A5F62]">{{ item.subtitle }}</p>
+                                </Link>
+                                <div
+                                    v-if="notifications.items.length === 0"
+                                    class="px-4 py-6 text-center text-[11px] text-[#4A5F62]"
+                                >
+                                    Belum ada notifikasi pencairan dana.
+                                </div>
+                            </div>
+                            <Link
+                                :href="route('nelayan.penarikan.index')"
+                                @click="showNotifications = false"
+                                class="block border-t border-[#E4E0D8] bg-[#FBFAF8] px-4 py-2.5 text-center text-[10px] font-extrabold text-[#C2410C] hover:bg-[#F6F4F0]"
+                            >
+                                Buka Halaman Penarikan Saldo
+                            </Link>
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -162,6 +268,65 @@ const clearHoveredBar = () => {
                         </p>
                     </div>
                 </div>
+            </div>
+
+            <!-- Real-time Payout Balance & Status Strip (US-35 AC 6) -->
+            <div class="mt-5 flex flex-col justify-between gap-4 rounded-[18px] border border-[#E4E0D8] bg-white p-4 shadow-[0px_3px_12px_rgba(38,57,59,0.03)] md:flex-row md:items-center">
+                <div class="flex flex-wrap items-center gap-6">
+                    <div>
+                        <span class="text-[9px] font-extrabold uppercase tracking-wider text-[#4A5F62]">
+                            Saldo Aktif Siap Tarik
+                        </span>
+                        <p class="mt-0.5 text-[18px] font-extrabold text-[#0F2F33]">
+                            {{ payoutSummary.available_balance_formatted }}
+                        </p>
+                    </div>
+                    <div class="h-8 w-[1px] bg-[#E4E0D8] hidden sm:block"></div>
+                    <div>
+                        <span class="text-[9px] font-extrabold uppercase tracking-wider text-[#4A5F62]">
+                            Saldo Tertahan
+                        </span>
+                        <p class="mt-0.5 text-[15px] font-extrabold text-[#8A6118]">
+                            {{ payoutSummary.pending_amount_formatted }}
+                            <span v-if="payoutSummary.pending_count > 0" class="text-[10px] font-semibold">
+                                ({{ payoutSummary.pending_count }} pengajuan)
+                            </span>
+                        </p>
+                    </div>
+                    <div v-if="payoutSummary.latest_update" class="h-8 w-[1px] bg-[#E4E0D8] hidden md:block"></div>
+                    <div v-if="payoutSummary.latest_update" class="max-w-md">
+                        <span class="text-[9px] font-extrabold uppercase tracking-wider text-[#4A5F62]">
+                            Status Pencairan Terakhir ({{ payoutSummary.latest_update.display_code }})
+                        </span>
+                        <div class="mt-0.5 flex flex-wrap items-center gap-2 text-[11px]">
+                            <span
+                                class="rounded-full px-2 py-0.5 text-[9px] font-extrabold"
+                                :class="
+                                    payoutSummary.latest_update.status === 'disetujui'
+                                        ? 'bg-[#D3F0DC] text-[#14532D]'
+                                        : payoutSummary.latest_update.status === 'ditolak'
+                                            ? 'bg-[#FBE8E4] text-[#A33B2C]'
+                                            : 'bg-[#FFF2D6] text-[#8A6118]'
+                                "
+                            >
+                                {{ payoutSummary.latest_update.status_label }}
+                            </span>
+                            <span class="font-bold text-[#14282B]">
+                                {{ payoutSummary.latest_update.amount_formatted }}
+                            </span>
+                            <span v-if="payoutSummary.latest_update.processed_at_formatted" class="text-[10px] text-[#4A5F62]">
+                                • Diproses {{ payoutSummary.latest_update.processor_name || 'Admin' }} ({{ payoutSummary.latest_update.processed_at_formatted }})
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                <Link
+                    :href="route('nelayan.penarikan.index')"
+                    class="inline-flex shrink-0 items-center justify-center rounded-xl border border-[#0F2F33] px-4 py-2 text-[11px] font-extrabold text-[#0F2F33] transition hover:bg-[#0F2F33] hover:text-white"
+                >
+                    Kelola Penarikan
+                </Link>
             </div>
 
             <!-- Filter Periode Bar (Matching Figma Mockup) -->

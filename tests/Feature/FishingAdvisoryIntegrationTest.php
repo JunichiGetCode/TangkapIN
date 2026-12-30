@@ -109,6 +109,23 @@ class FishingAdvisoryIntegrationTest extends TestCase
             );
     }
 
+    public function test_pesanan_dikirim_tetap_dihitung_sebagai_permintaan(): void
+    {
+        $tuna = FishSpecies::create(['name' => 'Tuna']);
+        $product = $this->publishCatch($tuna, 4);
+        $this->recordSale($product, 10, '2026-11-15');
+        $this->recordSale($product, 20, '2026-12-10', 'dikirim');
+
+        $this->get('/nelayan/rekomendasi?year=2026&month=12')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('recommendations.tinggi', 1)
+                ->where('recommendations.tinggi.0.species.name', 'Tuna')
+                ->where('recommendations.tinggi.0.demand_trend', 'naik')
+                ->where('recommendations.tinggi.0.avg_absorption_days', 39)
+            );
+    }
+
     public function test_kartu_stok_berlebih_menawarkan_spesies_prioritas_tinggi_sebagai_alternatif(): void
     {
         $tuna = FishSpecies::create(['name' => 'Tuna']);

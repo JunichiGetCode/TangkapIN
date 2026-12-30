@@ -1,16 +1,22 @@
-﻿<?php
+<?php
 
 use App\Http\Controllers\Admin\AdminCatchRecordController;
 use App\Http\Controllers\Admin\AdminDashboardController;
+use App\Http\Controllers\Admin\AdminEconomicReportPresetController;
 use App\Http\Controllers\Admin\AdminMasterDataController;
+use App\Http\Controllers\Admin\AdminOrderController;
+use App\Http\Controllers\Admin\AdminPayoutController;
 use App\Http\Controllers\Admin\AdminUserController;
 use App\Http\Controllers\Admin\ProductController;
 use App\Http\Controllers\Customer\CartController;
 use App\Http\Controllers\Customer\CustomerCheckoutController;
+use App\Http\Controllers\Customer\CustomerDashboardController;
+use App\Http\Controllers\Customer\CustomerOrderController;
 use App\Http\Controllers\Customer\KatalogController;
 use App\Http\Controllers\MidtransWebhookController;
 use App\Http\Controllers\Nelayan\NelayanDashboardController;
 use App\Http\Controllers\Nelayan\FishingAdvisoryController;
+use App\Http\Controllers\Nelayan\NelayanPayoutController;
 use App\Http\Controllers\Nelayan\NelayanPendapatanController;
 use App\Http\Controllers\ProfileController;
 use Illuminate\Foundation\Application;
@@ -22,14 +28,14 @@ use Inertia\Inertia;
 | Web Routes - TangkapIN Marketplace
 |--------------------------------------------------------------------------
 |
-| Terstruktur rapi berdasarkan 3 peran pengguna:
+| Terstruktur berdasarkan 3 peran pengguna:
 | 1. Admin   -> Prefix /admin
 | 2. Nelayan -> Prefix /nelayan
 | 3. Customer / Publik -> Root /
 |
 */
 
-// Halaman Utama: Langsung diarahkan ke Login (atau Dashboard jika sudah login)
+// Halaman Utama
 Route::get('/', function () {
     if (auth()->check()) {
         return redirect()->route('dashboard');
@@ -38,9 +44,10 @@ Route::get('/', function () {
     return redirect()->route('login');
 });
 
-// Central Dashboard Dispatcher (mengarahkan otomatis sesuai role)
+// Central Dashboard Dispatcher
 Route::get('/dashboard', function () {
     $user = auth()->user();
+
     if (! $user) {
         return redirect()->route('login');
     }
@@ -48,12 +55,12 @@ Route::get('/dashboard', function () {
     return match ($user->role) {
         'admin'    => redirect()->route('admin.dashboard'),
         'nelayan'  => redirect()->route('nelayan.dashboard'),
-        'customer' => redirect()->route('customer.checkout'),
+        'customer' => redirect()->route('customer.beranda'),
         default    => redirect()->route('login'),
     };
 })->middleware(['auth', 'verified'])->name('dashboard');
 
-// Profil Pengguna (Bisa diakses semua pengguna yang login)
+// Profil Pengguna
 Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
@@ -64,40 +71,89 @@ Route::middleware('auth')->group(function () {
 // 1. PORTAL NELAYAN (Role: nelayan)
 // =========================================================================
 Route::middleware(['auth'])->prefix('nelayan')->name('nelayan.')->group(function () {
+
     // US-23: Dashboard Nelayan & Grafik Tren Kelimpahan
     Route::get('/dashboard', [NelayanDashboardController::class, 'index'])->name('dashboard');
 
-    // Riwayat Tangkapan Nelayan (Data setoran tangkapan dari posko)
+    // Riwayat Tangkapan Nelayan
     Route::get('/riwayat-tangkapan', [NelayanDashboardController::class, 'riwayatTangkapan'])->name('riwayat-tangkapan');
 
     // US-25 (TAN-61): Melihat rincian pendapatan nelayan
     Route::get('/pendapatan', [NelayanPendapatanController::class, 'index'])->name('pendapatan.index');
 
+    // US-35 (TAN-75): Pengajuan dan Riwayat Penarikan Saldo Nelayan
+    Route::get('/penarikan', [NelayanPayoutController::class, 'index'])->name('penarikan.index');
+    Route::post('/penarikan', [NelayanPayoutController::class, 'store'])->name('penarikan.store');
+
     // US-34 (TAN-74): Rekomendasi Spesies dan Panduan Melaut
-Route::get('/rekomendasi', [FishingAdvisoryController::class, 'index'])->name('rekomendasi.index');
+    Route::get('/rekomendasi', [FishingAdvisoryController::class, 'index'])->name('rekomendasi.index');
 });
 
 // =========================================================================
-// 1B. PORTAL CUSTOMER (Role: customer) â€” US-30 (TAN-69): Checkout & Midtrans
+// 1B. PORTAL CUSTOMER (Role: customer)
 // =========================================================================
 Route::middleware(['auth'])->group(function () {
+
+    Route::get('/beranda', [CustomerDashboardController::class, 'index'])->name('customer.beranda');
+
     Route::get('/katalog', [KatalogController::class, 'index'])->name('customer.katalog');
+
     Route::get('/checkout', [CustomerCheckoutController::class, 'index'])->name('customer.checkout');
+
     Route::get('/customer/checkout', [CustomerCheckoutController::class, 'index'])->name('checkout.index');
+
     Route::post('/checkout/process', [CustomerCheckoutController::class, 'process'])->name('customer.checkout.process');
+
     Route::post('/checkout/{orderId}/snap-result', [CustomerCheckoutController::class, 'handleSnapResult'])->name('customer.checkout.snap-result');
+
+    Route::post('/checkout/{orderId}/sync-status', [CustomerCheckoutController::class, 'syncStatus'])->name('customer.checkout.sync-status');
+
+    Route::post('/checkout/{orderId}/cancel', [CustomerCheckoutController::class, 'cancelOrder'])->name('customer.checkout.cancel');
+
     Route::post('/checkout/{orderId}/retry', [CustomerCheckoutController::class, 'retryPayment'])->name('customer.checkout.retry');
+
+    // Riwayat & Detail Status Pesanan Customer (US-32)
+    Route::get('/pesanan', [CustomerOrderController::class, 'index'])->name('customer.pesanan');
+
+    Route::get('/pesanan/{id}', [CustomerOrderController::class, 'show'])->name('customer.pesanan.show');
+
+    Route::get('/customer/pesanan', [CustomerOrderController::class, 'index'])->name('customer.pesanan.index');
+
+    Route::get('/customer/pesanan/{id}', [CustomerOrderController::class, 'show'])->name('customer.pesanan.detail');
 });
 
-// Endpoint Webhook Resmi Midtrans Sandbox (Server-to-Server)
+// Endpoint Webhook Resmi Midtrans Sandbox
 Route::post('/api/midtrans/webhook', [MidtransWebhookController::class, 'handle'])->name('midtrans.webhook');
 
 // =========================================================================
 // 2. PORTAL ADMIN (Role: admin)
 // =========================================================================
 Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
+
     // Admin Dashboard Utama
     Route::get('/dashboard', [AdminDashboardController::class, 'index'])->name('admin.dashboard');
+
+    // ---------------------------------------------------------------------
+    // TAN-47 / US-15: CRUD Preset Laporan Evaluasi Ekonomi
+    // ---------------------------------------------------------------------
+
+    // Create: Membuat preset laporan
+    Route::post(
+        '/economic-reports/presets',
+        [AdminEconomicReportPresetController::class, 'store']
+    )->name('admin.economic-reports.presets.store');
+
+    // Update: Memperbarui preset laporan
+    Route::put(
+        '/economic-reports/presets/{presetId}',
+        [AdminEconomicReportPresetController::class, 'update']
+    )->name('admin.economic-reports.presets.update');
+
+    // Delete: Menghapus preset laporan
+    Route::delete(
+        '/economic-reports/presets/{presetId}',
+        [AdminEconomicReportPresetController::class, 'destroy']
+    )->name('admin.economic-reports.presets.destroy');
 
     // US-07, US-08, US-09: Manajemen Data Panen & Produk Etalase
     Route::get('/data-panen', [AdminCatchRecordController::class, 'index'])->name('admin.panen.index');
@@ -109,9 +165,18 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
     Route::patch('/data-panen/{id}/publikasikan', [AdminCatchRecordController::class, 'publikasikan'])->name('admin.panen.publikasikan');
     Route::patch('/data-panen/{id}/batalkan-publikasi', [AdminCatchRecordController::class, 'batalkanPublikasi'])->name('admin.panen.batalkan-publikasi');
 
-    // US-10 & TAN-32: Etalase Produk (Fitur Baru Mipta)
+    // US-10 & TAN-32: Etalase Produk
     Route::get('/etalase', [ProductController::class, 'index'])->name('admin.products.index');
     Route::put('/etalase/{productId}', [ProductController::class, 'update'])->name('admin.products.update');
+
+    // US-11: Manajemen dan Pemrosesan Pesanan Customer
+    Route::get('/pesanan', [AdminOrderController::class, 'index'])->name('admin.pesanan.index');
+    Route::patch('/pesanan/{id}/tandai-dikirim', [AdminOrderController::class, 'markAsShipped'])->name('admin.pesanan.mark-shipped');
+
+    // US-35 (TAN-75): Pencairan Saldo Nelayan (Payout Management)
+    Route::get('/penarikan', [AdminPayoutController::class, 'index'])->name('admin.penarikan.index');
+    Route::patch('/penarikan/{id}/approve', [AdminPayoutController::class, 'approve'])->name('admin.penarikan.approve');
+    Route::patch('/penarikan/{id}/reject', [AdminPayoutController::class, 'reject'])->name('admin.penarikan.reject');
 
     // Master Data - Spesies Ikan (TAN-27, US-17, US-19)
     Route::get('/master-data/spesies', [AdminMasterDataController::class, 'spesiesIndex'])->name('admin.master-data.spesies');
@@ -119,7 +184,7 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
     Route::put('/master-data/spesies/{id}', [AdminMasterDataController::class, 'spesiesUpdate'])->name('admin.master-data.spesies.update');
     Route::delete('/master-data/spesies/{id}', [AdminMasterDataController::class, 'spesiesDestroy'])->name('admin.master-data.spesies.destroy');
 
-    // US-20: Manajemen Pengguna (Nelayan & Customer)
+    // US-20: Manajemen Pengguna
     Route::get('/pengguna', [AdminUserController::class, 'index'])->name('admin.pengguna.index');
     Route::post('/pengguna', [AdminUserController::class, 'store'])->name('admin.pengguna.store');
     Route::patch('/pengguna/{id}/toggle-status', [AdminUserController::class, 'toggleStatus'])->name('admin.pengguna.toggle-status');
@@ -131,6 +196,7 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
     // ---------------------------------------------------------------------
     // Route Aliases untuk kompatibilitas kode & tampilan rekan tim
     // ---------------------------------------------------------------------
+
     Route::get('/data-panen-alt', [AdminCatchRecordController::class, 'index'])->name('data-panen.index');
     Route::post('/data-panen-alt', [AdminCatchRecordController::class, 'store'])->name('data-panen.store');
     Route::put('/data-panen-alt/{id}', [AdminCatchRecordController::class, 'update'])->name('data-panen.update');
@@ -148,6 +214,7 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
     Route::patch('/panen/{id}/batalkan-publikasi', [AdminCatchRecordController::class, 'batalkanPublikasi'])->name('panen.batalkan-publikasi');
 
     Route::get('/master-data/spesies-alt', [AdminMasterDataController::class, 'spesiesIndex'])->name('master-data.spesies');
+
     Route::get('/pengguna-alt', [AdminUserController::class, 'index'])->name('pengguna.index');
     Route::post('/pengguna-alt', [AdminUserController::class, 'store'])->name('pengguna.store');
     Route::patch('/pengguna-alt/{id}/toggle-status', [AdminUserController::class, 'toggleStatus'])->name('pengguna.toggle-status');
@@ -158,10 +225,11 @@ Route::get('/logout', function (\Illuminate\Http\Request $request) {
     \Illuminate\Support\Facades\Auth::guard('web')->logout();
     $request->session()->invalidate();
     $request->session()->regenerateToken();
+
     return redirect()->route('login');
 })->name('logout.get');
 
-
+// Cart Routes
 Route::middleware(['auth'])->prefix('cart')->name('cart.')->group(function () {
     Route::get('/', [CartController::class, 'index'])->name('index');
     Route::post('/items', [CartController::class, 'store'])->name('items.store');
@@ -171,4 +239,3 @@ Route::middleware(['auth'])->prefix('cart')->name('cart.')->group(function () {
 });
 
 require __DIR__.'/auth.php';
-

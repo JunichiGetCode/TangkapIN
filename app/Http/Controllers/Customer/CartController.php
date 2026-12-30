@@ -123,7 +123,7 @@ class CartController extends Controller
         return $this->successResponse($request, 'Seluruh isi keranjang dikosongkan.');
     }
 
-    private function buildCartPayload(Request $request): array
+    public function buildCartPayload(Request $request): array
     {
         $rawCart = $request->session()->get('cart', []);
         if (! is_array($rawCart) || empty($rawCart)) {
@@ -133,6 +133,9 @@ class CartController extends Controller
                     'item_count' => 0,
                     'total_weight_kg' => 0.0,
                     'total_price' => 0.0,
+                    'shipping_rate_per_kg' => CustomerCheckoutController::SHIPPING_FEE_PER_KG,
+                    'shipping_fee' => 0.0,
+                    'grand_total' => 0.0,
                 ],
                 'isEmpty' => true,
             ];
@@ -181,12 +184,19 @@ class CartController extends Controller
 
         $request->session()->put('cart', $cleaned);
 
+        $totalWeightKg = round((float) collect($items)->sum('quantity_kg'), 2);
+        $totalPrice = round((float) collect($items)->sum('subtotal'), 2);
+        $shippingFee = CustomerCheckoutController::calculateShippingFee($totalWeightKg);
+
         return [
             'items' => $items,
             'summary' => [
                 'item_count' => count($items),
-                'total_weight_kg' => round((float) collect($items)->sum('quantity_kg'), 2),
-                'total_price' => round((float) collect($items)->sum('subtotal'), 2),
+                'total_weight_kg' => $totalWeightKg,
+                'total_price' => $totalPrice,
+                'shipping_rate_per_kg' => CustomerCheckoutController::SHIPPING_FEE_PER_KG,
+                'shipping_fee' => $shippingFee,
+                'grand_total' => round($totalPrice + $shippingFee, 2),
             ],
             'isEmpty' => count($items) === 0,
         ];

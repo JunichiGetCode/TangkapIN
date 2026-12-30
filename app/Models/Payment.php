@@ -21,12 +21,14 @@ class Payment extends Model
         'payment_type',
         'status',
         'payload',
+        'paid_at',
     ];
 
     protected function casts(): array
     {
         return [
             'payload' => 'array',
+            'paid_at' => 'datetime',
         ];
     }
 

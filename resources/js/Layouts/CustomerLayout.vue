@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
 import BrandLogo from '@/Components/BrandLogo.vue';
 
@@ -10,11 +10,15 @@ const props = defineProps({
     },
     cartCount: {
         type: Number,
-        default: 0,
+        default: null,
     },
     searchPlaceholder: {
         type: String,
         default: 'Apa yang mau dicari ...',
+    },
+    initialSearch: {
+        type: String,
+        default: '',
     },
 });
 
@@ -22,7 +26,37 @@ const emit = defineEmits(['search']);
 
 const page = usePage();
 const isMobileSidebarOpen = ref(false);
-const searchInput = ref('');
+const searchInput = ref(props.initialSearch || '');
+const showNotifications = ref(false);
+const notificationMenuRef = ref(null);
+const notifications = computed(() => page.props.notifications || { count: 0, items: [] });
+
+watch(
+    () => props.initialSearch,
+    (value) => {
+        if ((value || '') !== searchInput.value) {
+            searchInput.value = value || '';
+        }
+    }
+);
+
+const handleClickOutside = (event) => {
+    if (
+        showNotifications.value &&
+        notificationMenuRef.value &&
+        !notificationMenuRef.value.contains(event.target)
+    ) {
+        showNotifications.value = false;
+    }
+};
+
+onMounted(() => {
+    document.addEventListener('click', handleClickOutside);
+});
+
+onUnmounted(() => {
+    document.removeEventListener('click', handleClickOutside);
+});
 
 const user = computed(() => page.props.auth?.user || {
     name: 'Customer',
@@ -51,11 +85,18 @@ const resolveHref = (routeName, fallbackUrl) => {
     return fallbackUrl;
 };
 
+const effectiveCartCount = computed(() => {
+    if (props.cartCount !== null && props.cartCount !== undefined) {
+        return Number(props.cartCount);
+    }
+    return Number(page.props.cartCount || 0);
+});
+
 const navItems = computed(() => [
     {
         key: 'beranda',
         name: 'Beranda',
-        href: resolveHref('customer.beranda', route('customer.checkout')),
+        href: resolveHref('customer.beranda', '/beranda'),
     },
     {
         key: 'katalog',
@@ -66,12 +107,12 @@ const navItems = computed(() => [
         key: 'keranjang',
         name: 'Keranjang',
         href: resolveHref('cart.index', '/cart'),
-        badge: props.cartCount,
+        badge: effectiveCartCount.value,
     },
     {
         key: 'pesanan',
         name: 'Pesanan',
-        href: resolveHref('customer.pesanan', route('customer.checkout')),
+        href: resolveHref('customer.pesanan', '/pesanan'),
     },
 ]);
 
@@ -86,10 +127,28 @@ const resolvedActiveMenu = computed(() => {
     if (path === '/katalog' || path.startsWith('/katalog/')) return 'katalog';
     if (path === '/cart' || path.startsWith('/cart/')) return 'keranjang';
     if (path === '/checkout' || path.startsWith('/checkout/')) return 'keranjang';
-    if (path === '/pesanan' || path.startsWith('/pesanan/')) return 'pesanan';
+    if (
+        path === '/pesanan' ||
+        path.startsWith('/pesanan/') ||
+        path === '/customer/pesanan' ||
+        path.startsWith('/customer/pesanan/')
+    ) {
+        return 'pesanan';
+    }
     if (path === '/dashboard' || path === '/beranda') return 'beranda';
     return props.activeMenu;
 });
+
+const orderNotificationHref = (orderId) => {
+    try {
+        if (typeof route === 'function' && route().has('customer.pesanan.show')) {
+            return route('customer.pesanan.show', orderId);
+        }
+    } catch {
+        // fallback
+    }
+    return `/pesanan/${orderId}`;
+};
 
 const isItemActive = (item) => resolvedActiveMenu.value === item.key;
 </script>
@@ -100,7 +159,7 @@ const isItemActive = (item) => resolvedActiveMenu.value === item.key;
         <div
             class="fixed inset-x-0 top-0 z-50 flex h-16 items-center justify-between border-b border-[#315257] bg-[#0F2F33] px-4 text-white lg:hidden"
         >
-            <Link :href="route('customer.checkout')" class="inline-flex items-center">
+            <Link :href="resolveHref('customer.katalog', '/katalog')" class="inline-flex items-center">
                 <BrandLogo variant="dark" size="sm" />
             </Link>
             <button
@@ -135,7 +194,7 @@ const isItemActive = (item) => resolvedActiveMenu.value === item.key;
             <div>
                 <!-- Brand Logo -->
                 <div class="px-1">
-                    <Link :href="route('customer.checkout')" class="inline-flex items-center">
+                    <Link :href="resolveHref('customer.katalog', '/katalog')" class="inline-flex items-center">
                         <BrandLogo variant="dark" size="md" />
                     </Link>
                 </div>
@@ -317,27 +376,58 @@ const isItemActive = (item) => resolvedActiveMenu.value === item.key;
 
                 <!-- Right Controls: Notification + User Profile -->
                 <div class="flex shrink-0 items-center gap-3">
-                    <button
-                        type="button"
-                        aria-label="Lihat notifikasi"
-                        class="relative flex h-[44px] w-[44px] items-center justify-center rounded-full transition hover:bg-black/[0.04]"
-                    >
-                        <svg
-                            class="h-5 w-5 text-[#4A5F62]"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="1.8"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"
+                    <div ref="notificationMenuRef" class="relative">
+                        <button
+                            type="button"
+                            aria-label="Lihat notifikasi"
+                            @click="showNotifications = !showNotifications"
+                            class="relative flex h-[44px] w-[44px] items-center justify-center rounded-full transition hover:bg-black/[0.04]"
                         >
-                            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
-                            <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-                        </svg>
-                        <span
-                            class="absolute top-2 right-2.5 h-2 w-2 rounded-full border border-[#FBFAF8] bg-[#E7000B]"
-                        ></span>
-                    </button>
+                            <svg
+                                class="h-5 w-5 text-[#4A5F62]"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="1.8"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                            >
+                                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                                <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                            </svg>
+                            <span
+                                v-if="notifications.count > 0"
+                                class="absolute top-2 right-2.5 h-2 w-2 rounded-full border border-[#FBFAF8] bg-[#E7000B]"
+                            ></span>
+                        </button>
+
+                        <div
+                            v-if="showNotifications"
+                            class="absolute right-0 z-50 mt-2 w-72 overflow-hidden rounded-2xl border border-[#E4E0D8] bg-white shadow-xl"
+                        >
+                            <div class="border-b border-[#E4E0D8] bg-[#FBFAF8] px-4 py-3 text-[11px] font-bold text-[#14282B]">
+                                Pembaruan Status Pesanan
+                            </div>
+                            <div class="max-h-60 divide-y divide-[#F6F4F0] overflow-y-auto">
+                                <Link
+                                    v-for="item in notifications.items"
+                                    :key="item.order_id"
+                                    :href="orderNotificationHref(item.order_id)"
+                                    @click="showNotifications = false"
+                                    class="block px-4 py-3 transition hover:bg-[#FAF9F7]"
+                                >
+                                    <p class="text-[11px] font-bold text-[#09090B]">{{ item.title }}</p>
+                                    <p class="mt-0.5 text-[10px] text-[#4A5F62]">{{ item.subtitle }}</p>
+                                </Link>
+                                <div
+                                    v-if="notifications.items.length === 0"
+                                    class="px-4 py-6 text-center text-[11px] text-[#4A5F62]"
+                                >
+                                    Belum ada pembaruan pesanan terbaru.
+                                </div>
+                            </div>
+                        </div>
+                    </div>
 
                     <Link :href="route('profile.edit')" class="hidden items-center gap-2.5 sm:flex">
                         <div

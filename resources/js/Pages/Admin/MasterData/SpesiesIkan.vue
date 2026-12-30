@@ -53,12 +53,51 @@ function onSearch() {
 const showModal = ref(false);
 const modalMode = ref('create'); // 'create' | 'edit'
 const editingSpecies = ref(null);
+const imagePreviewUrl = ref(null);
+const imageInputRef = ref(null);
 
-// Form hanya memuat nama spesies dan deskripsi (opsional) - US-17
+// Form memuat nama spesies, deskripsi (opsional), dan gambar spesies (opsional)
 const form = useForm({
     name: '',
     description: '',
+    image: null,
+    remove_image: false,
 });
+
+function revokePreviewIfBlob() {
+    if (imagePreviewUrl.value && imagePreviewUrl.value.startsWith('blob:')) {
+        URL.revokeObjectURL(imagePreviewUrl.value);
+    }
+}
+
+function resetImageSelection() {
+    revokePreviewIfBlob();
+    imagePreviewUrl.value = null;
+    form.image = null;
+    if (imageInputRef.value) {
+        imageInputRef.value.value = '';
+    }
+}
+
+function onImageChange(event) {
+    const file = event.target?.files?.[0] || null;
+    revokePreviewIfBlob();
+    if (file) {
+        form.image = file;
+        form.remove_image = false;
+        imagePreviewUrl.value = URL.createObjectURL(file);
+    } else {
+        form.image = null;
+        imagePreviewUrl.value = editingSpecies.value?.image_url || null;
+    }
+}
+
+function clearSelectedImage() {
+    resetImageSelection();
+    if (modalMode.value === 'edit') {
+        form.remove_image = true;
+    }
+}
 
 function openCreateModal() {
     modalMode.value = 'create';
@@ -67,6 +106,9 @@ function openCreateModal() {
     form.clearErrors();
     form.name = '';
     form.description = '';
+    form.image = null;
+    form.remove_image = false;
+    resetImageSelection();
     showModal.value = true;
 }
 
@@ -76,11 +118,19 @@ function openEditModal(species) {
     form.clearErrors();
     form.name = species.name;
     form.description = species.description || '';
+    form.image = null;
+    form.remove_image = false;
+    revokePreviewIfBlob();
+    imagePreviewUrl.value = species.image_url || null;
+    if (imageInputRef.value) {
+        imageInputRef.value.value = '';
+    }
     showModal.value = true;
 }
 
 function closeModal() {
     showModal.value = false;
+    resetImageSelection();
     form.reset();
     form.clearErrors();
 }
@@ -88,12 +138,18 @@ function closeModal() {
 function submitForm() {
     if (modalMode.value === 'create') {
         form.post(route('admin.master-data.spesies.store'), {
+            forceFormData: true,
             onSuccess: () => closeModal(),
             preserveScroll: true,
         });
     } else {
-        form.put(route('admin.master-data.spesies.update', editingSpecies.value.species_id), {
+        form.transform((data) => ({
+            ...data,
+            _method: 'put',
+        })).post(route('admin.master-data.spesies.update', editingSpecies.value.species_id), {
+            forceFormData: true,
             onSuccess: () => closeModal(),
+            onFinish: () => form.transform((data) => data),
             preserveScroll: true,
         });
     }
@@ -331,9 +387,15 @@ function getInitials(name) {
                             <td class="px-[18px] py-4">
                                 <div class="flex items-center gap-[10px]">
                                     <div
-                                        class="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[10px] bg-[#E4EDED] text-[8px] font-extrabold leading-3 text-[#0F2F33]"
+                                        class="flex h-[42px] w-[42px] shrink-0 items-center justify-center overflow-hidden rounded-[11px] border border-[#E4E0D8] bg-[#E4EDED] text-[9px] font-extrabold leading-3 text-[#0F2F33]"
                                     >
-                                        {{ getInitials(item.name) }}
+                                        <img
+                                            v-if="item.image_url"
+                                            :src="item.image_url"
+                                            :alt="item.name"
+                                            class="h-full w-full object-cover"
+                                        />
+                                        <span v-else>{{ getInitials(item.name) }}</span>
                                     </div>
                                     <span
                                         class="text-[11px] font-extrabold leading-[15px] text-[#14282B]"
@@ -581,6 +643,72 @@ function getInitials(name) {
                                     class="mt-1 text-[10px] font-semibold text-red-600"
                                 >
                                     {{ form.errors.description }}
+                                </p>
+                            </div>
+
+                            <!-- Gambar Spesies (Opsional) -->
+                            <div>
+                                <label
+                                    for="modal-image"
+                                    class="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.3px] text-[#4A5F62]"
+                                >
+                                    Gambar Spesies / Hasil Tangkapan (Opsional)
+                                </label>
+
+                                <div class="flex items-center gap-3.5 rounded-xl border border-dashed border-[#E4E0D8] bg-[#FBFAF8] p-3">
+                                    <div class="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#E4E0D8] bg-[#E4EDED]">
+                                        <img
+                                            v-if="imagePreviewUrl"
+                                            :src="imagePreviewUrl"
+                                            alt="Preview gambar spesies"
+                                            class="h-full w-full object-cover"
+                                        />
+                                        <svg
+                                            v-else
+                                            class="h-6 w-6 text-[#728284]"
+                                            fill="none"
+                                            stroke="currentColor"
+                                            stroke-width="1.5"
+                                            viewBox="0 0 24 24"
+                                        >
+                                            <path
+                                                stroke-linecap="round"
+                                                stroke-linejoin="round"
+                                                d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z"
+                                            />
+                                        </svg>
+                                    </div>
+
+                                    <div class="min-w-0 flex-1 space-y-1.5">
+                                        <input
+                                            id="modal-image"
+                                            ref="imageInputRef"
+                                            type="file"
+                                            accept="image/jpeg,image/png,image/webp"
+                                            class="block w-full text-[11px] font-semibold text-[#4A5F62] file:mr-3 file:cursor-pointer file:rounded-full file:border-0 file:bg-[#0F2F33] file:px-3.5 file:py-1.5 file:text-[10px] file:font-bold file:text-white hover:file:bg-[#1a4348]"
+                                            @change="onImageChange"
+                                        />
+                                        <div class="flex items-center justify-between gap-2">
+                                            <p class="text-[10px] text-[#728284]">
+                                                JPG, PNG, atau WebP &middot; Maks. 2 MB
+                                            </p>
+                                            <button
+                                                v-if="imagePreviewUrl"
+                                                type="button"
+                                                class="text-[10px] font-bold text-[#C83223] hover:underline"
+                                                @click="clearSelectedImage"
+                                            >
+                                                Reset
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <p
+                                    v-if="form.errors.image"
+                                    class="mt-1 text-[10px] font-semibold text-red-600"
+                                >
+                                    {{ form.errors.image }}
                                 </p>
                             </div>
 

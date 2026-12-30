@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\FishSpecies;
+use App\Models\Product;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 
 class AdminMasterDataController extends Controller
@@ -28,6 +30,8 @@ class AdminMasterDataController extends Controller
                 'species_id' => $s->species_id,
                 'name' => $s->name,
                 'description' => $s->description,
+                'image_path' => $s->image_path,
+                'image_url' => $s->resolveImageUrl(),
                 'catch_records_count' => (int) $s->catch_records_count,
                 'index' => $index + 1,
             ];
@@ -55,16 +59,26 @@ class AdminMasterDataController extends Controller
         $validated = $request->validate([
             'name' => 'required|string|max:100|unique:fish_species,name',
             'description' => 'nullable|string|max:500',
+            'image' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
         ], [
             'name.required' => 'Nama spesies ikan wajib diisi.',
             'name.unique' => 'Nama spesies sudah terdaftar di sistem.',
             'name.max' => 'Nama spesies maksimal 100 karakter.',
             'description.max' => 'Deskripsi maksimal 500 karakter.',
+            'image.image' => 'File yang diunggah harus berupa gambar.',
+            'image.mimes' => 'Format gambar harus JPG, JPEG, PNG, atau WebP.',
+            'image.max' => 'Ukuran gambar maksimal 2 MB.',
         ]);
 
+        $name = trim($validated['name']);
+        $imagePath = $request->hasFile('image')
+            ? $request->file('image')->store('species', 'public')
+            : Product::resolveSpeciesImageUrl($name);
+
         $species = FishSpecies::create([
-            'name' => trim($validated['name']),
+            'name' => $name,
             'description' => !empty($validated['description']) ? trim($validated['description']) : null,
+            'image_path' => $imagePath,
         ]);
 
         return redirect()->route('admin.master-data.spesies')
@@ -81,16 +95,35 @@ class AdminMasterDataController extends Controller
         $validated = $request->validate([
             'name' => 'required|string|max:100|unique:fish_species,name,' . $id . ',species_id',
             'description' => 'nullable|string|max:500',
+            'image' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
+            'remove_image' => 'nullable|boolean',
         ], [
             'name.required' => 'Nama spesies ikan wajib diisi.',
             'name.unique' => 'Nama spesies sudah terdaftar di sistem.',
             'name.max' => 'Nama spesies maksimal 100 karakter.',
             'description.max' => 'Deskripsi maksimal 500 karakter.',
+            'image.image' => 'File yang diunggah harus berupa gambar.',
+            'image.mimes' => 'Format gambar harus JPG, JPEG, PNG, atau WebP.',
+            'image.max' => 'Ukuran gambar maksimal 2 MB.',
         ]);
 
+        $name = trim($validated['name']);
+        $imagePath = $species->image_path;
+
+        if ($request->hasFile('image')) {
+            $this->deleteStoredImageIfLocal($species->image_path);
+            $imagePath = $request->file('image')->store('species', 'public');
+        } elseif (!empty($validated['remove_image'])) {
+            $this->deleteStoredImageIfLocal($species->image_path);
+            $imagePath = Product::resolveSpeciesImageUrl($name);
+        } elseif (empty($imagePath)) {
+            $imagePath = Product::resolveSpeciesImageUrl($name);
+        }
+
         $species->update([
-            'name' => trim($validated['name']),
+            'name' => $name,
             'description' => !empty($validated['description']) ? trim($validated['description']) : null,
+            'image_path' => $imagePath,
         ]);
 
         return redirect()->route('admin.master-data.spesies')
@@ -114,10 +147,27 @@ class AdminMasterDataController extends Controller
                 ->with('error', 'Kategori spesies "' . $species->name . '" tidak dapat dihapus karena masih digunakan pada data tangkapan.');
         }
 
+        $this->deleteStoredImageIfLocal($species->image_path);
         $speciesName = $species->name;
         $species->delete();
 
         return redirect()->route('admin.master-data.spesies')
             ->with('success', 'Kategori spesies "' . $speciesName . '" berhasil dihapus.');
+    }
+
+    /**
+     * Menghapus file gambar lama dari disk public jika bukan aset statis /images/... atau URL eksternal.
+     */
+    private function deleteStoredImageIfLocal(?string $path): void
+    {
+        $trimmed = trim((string) ($path ?? ''));
+        if (
+            $trimmed !== '' &&
+            !str_starts_with($trimmed, '/') &&
+            !str_starts_with($trimmed, 'http://') &&
+            !str_starts_with($trimmed, 'https://')
+        ) {
+            Storage::disk('public')->delete($trimmed);
+        }
     }
 }

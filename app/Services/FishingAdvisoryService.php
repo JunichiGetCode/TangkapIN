@@ -28,7 +28,7 @@ class FishingAdvisoryService
         $salesBySpecies = OrderItem::query()
             ->where('quantity_kg', '>', 0)
             ->whereHas('order', function ($query) use ($previousStart, $end) {
-                $query->where('status', 'lunas')
+                $query->whereIn('status', ['lunas', 'dikirim'])
                     ->where('created_at', '>=', $previousStart)
                     ->where('created_at', '<', $end);
             })
@@ -60,7 +60,7 @@ class FishingAdvisoryService
                 };
             }
 
-            // Selang dari pencatatan produk hingga pesanan yang kini berstatus lunas.
+            // Selang dari pencatatan produk hingga pesanan yang sudah dibayar dibuat.
             $absorptionDays = $currentSales
                 ->filter(fn ($item) => $item->product->created_at
                     && $item->product->created_at <= $item->order->created_at)
