@@ -3,47 +3,41 @@
 namespace Tests\Unit;
 
 use App\Services\FishingAdvisoryService;
-use PHPUnit\Framework\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\TestCase;
 
 class FishingAdvisoryServiceTest extends TestCase
 {
-    private FishingAdvisoryService $service;
+    #[DataProvider('marketConditions')]
+    public function test_klasifikasi_mengutamakan_stok_etalase(
+        float $soldKg,
+        ?float $stockKg,
+        ?string $trend,
+        ?string $expectedPriority
+    ): void {
+        config([
+            'fishing_advisory.high_stock_kg' => 50,
+            'fishing_advisory.low_stock_kg' => 10,
+            'fishing_advisory.minimum_demand_kg' => 5,
+        ]);
 
-    protected function setUp(): void
-    {
-        parent::setUp();
+        $priority = (new FishingAdvisoryService())->classifyMarket($soldKg, $stockKg, $trend);
 
-        $this->service = new FishingAdvisoryService();
+        $this->assertSame($expectedPriority, $priority);
     }
 
-    public function test_tanpa_penjualan_tidak_direkomendasikan(): void
+    public static function marketConditions(): array
     {
-        $this->assertNull(
-            $this->service->classifyMarket(0, 50)
-        );
-    }
-
-    public function test_permintaan_tinggi_dan_stok_rendah(): void
-    {
-        $this->assertSame(
-            'rekomendasi_tinggi',
-            $this->service->classifyMarket(10, 2)
-        );
-    }
-
-    public function test_penjualan_dan_stok_seimbang(): void
-    {
-        $this->assertSame(
-            'netral',
-            $this->service->classifyMarket(10, 10)
-        );
-    }
-
-    public function test_stok_menumpuk(): void
-    {
-        $this->assertSame(
-            'dibatasi',
-            $this->service->classifyMarket(5, 20)
-        );
+        return [
+            'tepat 50 kg tanpa penjualan' => [0, 50, null, 'dibatasi'],
+            'di atas 50 kg meski penjualan tinggi' => [100, 51, 'naik', 'dibatasi'],
+            'di bawah 50 kg tanpa penjualan' => [0, 49.99, null, null],
+            'tepat 10 kg dengan permintaan tinggi' => [20, 10, 'naik', 'rekomendasi_tinggi'],
+            'tepat 5 kg penjualan dengan stok rendah' => [5, 2.5, null, 'rekomendasi_tinggi'],
+            'di bawah minimum permintaan' => [4.99, 2, 'naik', 'netral'],
+            'permintaan stabil dengan stok di atas batas rendah' => [20, 12, 'stabil', 'netral'],
+            'stok rendah dengan tren turun' => [20, 5, 'turun', 'netral'],
+            'data stok belum ada' => [20, null, 'naik', null],
+        ];
     }
 }
