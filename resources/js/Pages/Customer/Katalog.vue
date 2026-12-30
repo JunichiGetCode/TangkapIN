@@ -16,6 +16,7 @@ const props = defineProps({
 });
 
 const searchQuery = ref('');
+const selectedProduct = ref(null);
 
 const filteredProducts = computed(() => {
     const q = searchQuery.value.trim().toLowerCase();
@@ -24,6 +25,20 @@ const filteredProducts = computed(() => {
         String(p.species_name || '').toLowerCase().includes(q)
     );
 });
+
+const hasActiveSearch = computed(() => searchQuery.value.trim().length > 0);
+
+const openProductDetail = (product) => {
+    selectedProduct.value = product;
+};
+
+const closeProductDetail = () => {
+    selectedProduct.value = null;
+};
+
+const resetSearch = () => {
+    searchQuery.value = '';
+};
 
 const formatRupiah = (amount) => {
     return new Intl.NumberFormat('id-ID', {
@@ -71,18 +86,45 @@ const formatRupiah = (amount) => {
                 </Link>
             </div>
 
+            <!-- State Kosong (AC 5) -->
             <div
                 v-if="!filteredProducts || filteredProducts.length === 0"
-                class="rounded-[20px] border border-[#E4E0D8] bg-white p-10 text-center text-[12px] text-[#4A5F62]"
+                data-testid="empty-catalog"
+                class="rounded-[20px] border border-[#E4E0D8] bg-white p-10 text-center"
             >
-                Belum ada produk hasil laut yang sesuai atau tersedia di katalog.
+                <p class="text-[14px] font-bold text-[#14282B]">
+                    {{
+                        hasActiveSearch
+                            ? `Produk "${searchQuery}" tidak ditemukan`
+                            : 'Belum ada produk hasil laut yang tersedia'
+                    }}
+                </p>
+                <p class="mt-1.5 text-[12px] text-[#4A5F62]">
+                    {{
+                        hasActiveSearch
+                            ? 'Coba periksa ejaan nama spesies atau reset pencarian untuk melihat seluruh katalog.'
+                            : 'Silakan cek kembali beberapa saat lagi untuk hasil tangkapan terbaru.'
+                    }}
+                </p>
+                <button
+                    v-if="hasActiveSearch"
+                    type="button"
+                    data-testid="reset-search-btn"
+                    @click="resetSearch"
+                    class="mt-4 inline-flex items-center rounded-[12px] bg-[#C2410C] px-4 py-2 text-[12px] font-semibold text-white transition hover:bg-[#9A3412]"
+                >
+                    Reset Pencarian
+                </button>
             </div>
 
+            <!-- Grid Katalog (AC 1, 2, 3) -->
             <div v-else class="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
                 <div
                     v-for="product in filteredProducts"
                     :key="product.product_id"
-                    class="group flex flex-col justify-between overflow-hidden rounded-[20px] border border-[#E4E0D8] bg-white transition hover:border-[#0F2F33]/30 hover:shadow-sm"
+                    data-testid="catalog-card"
+                    @click="openProductDetail(product)"
+                    class="group flex cursor-pointer flex-col justify-between overflow-hidden rounded-[20px] border border-[#E4E0D8] bg-white transition hover:border-[#0F2F33]/30 hover:shadow-sm"
                 >
                     <div>
                         <div class="relative h-[168px] w-full overflow-hidden bg-[#F6F4F0]">
@@ -93,6 +135,7 @@ const formatRupiah = (amount) => {
                                 :class="Number(product.stock_kg) <= 0 ? 'opacity-70 grayscale-[35%]' : ''"
                             />
                             <span
+                                data-testid="stock-badge"
                                 class="absolute left-3 top-3 rounded-full px-2.5 py-1 text-[10px] font-extrabold text-white shadow-sm"
                                 :class="Number(product.stock_kg) > 0 ? 'bg-[#C2410C]' : 'bg-[#0F2F33]'"
                             >
@@ -140,12 +183,107 @@ const formatRupiah = (amount) => {
                         </div>
                     </div>
 
-                    <div class="mx-5 mb-5 mt-4 border-t border-[#E4E0D8]/70 pt-4">
+                    <div class="mx-5 mb-5 mt-4 border-t border-[#E4E0D8]/70 pt-4" @click.stop>
                         <AddToCartControl
                             :product-id="product.product_id"
                             :species-name="product.species_name"
                             :available-stock-kg="Number(product.stock_kg)"
                             :current-cart-qty-kg="Number(product.current_cart_qty_kg ?? 0)"
+                        />
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal Detail Produk (AC 4) -->
+        <div
+            v-if="selectedProduct"
+            data-testid="product-detail-modal"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-[#0F2F33]/60 p-4 backdrop-blur-[1px]"
+            @click.self="closeProductDetail"
+        >
+            <div class="w-full max-w-lg overflow-hidden rounded-[20px] border border-[#E4E0D8] bg-white shadow-xl">
+                <div class="relative h-56 w-full bg-[#F6F4F0]">
+                    <img
+                        :src="selectedProduct.image_url || '/images/seafood/hero-seafood.jpg'"
+                        :alt="selectedProduct.species_name"
+                        class="h-full w-full object-cover"
+                    />
+                    <span
+                        class="absolute left-4 top-4 rounded-full px-3 py-1 text-[11px] font-extrabold text-white shadow-sm"
+                        :class="Number(selectedProduct.stock_kg) > 0 ? 'bg-[#C2410C]' : 'bg-[#0F2F33]'"
+                    >
+                        {{ Number(selectedProduct.stock_kg) > 0 ? 'Baru Dipanen' : 'Stok Habis' }}
+                    </span>
+                    <button
+                        type="button"
+                        data-testid="close-detail-modal"
+                        @click="closeProductDetail"
+                        class="absolute right-4 top-4 rounded-full bg-white/90 px-3 py-1 text-[11px] font-semibold text-[#14282B] shadow-sm transition hover:bg-white"
+                    >
+                        Tutup
+                    </button>
+                </div>
+
+                <div class="space-y-4 p-6">
+                    <div class="flex items-start justify-between gap-3">
+                        <div>
+                            <p
+                                v-if="selectedProduct.category_label"
+                                class="text-[10px] font-extrabold uppercase tracking-[0.4px] text-[#768789]"
+                            >
+                                {{ selectedProduct.category_label }}
+                            </p>
+                            <h3 class="mt-0.5 text-[20px] font-bold text-[#14282B]">
+                                {{ selectedProduct.species_name }}
+                            </h3>
+                        </div>
+                        <p class="text-right text-[18px] font-extrabold text-[#C2410C]">
+                            {{ formatRupiah(selectedProduct.price_per_kg) }}
+                            <span class="block text-[11px] font-medium text-[#4A5F62]">/ kg</span>
+                        </p>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3 rounded-[14px] border border-[#E4E0D8] bg-[#FBFAF8] p-3.5 text-[12px]">
+                        <div>
+                            <p class="text-[10px] font-semibold uppercase text-[#768789]">Stok Tersedia</p>
+                            <p class="mt-0.5 font-bold text-[#14282B]">{{ selectedProduct.stock_kg }} kg</p>
+                        </div>
+                        <div>
+                            <p class="text-[10px] font-semibold uppercase text-[#768789]">Tanggal Tangkapan</p>
+                            <p class="mt-0.5 font-bold text-[#14282B]">
+                                {{ selectedProduct.capture_date_formatted || '-' }}
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="space-y-1.5 text-[12px] text-[#4A5F62]">
+                        <p class="font-bold text-[#14282B]">Kesegaran Hasil Tangkapan</p>
+                        <p>
+                            {{
+                                selectedProduct.freshness_status ||
+                                selectedProduct.freshness ||
+                                'Hasil laut segar yang disimpan dengan rantai dingin standar TangkapIN.'
+                            }}
+                        </p>
+                    </div>
+
+                    <div class="space-y-1.5 text-[12px] text-[#4A5F62]">
+                        <p class="font-bold text-[#14282B]">Deskripsi Produk</p>
+                        <p>
+                            {{
+                                selectedProduct.description ||
+                                `${selectedProduct.species_name} hasil tangkapan nelayan lokal yang siap diolah untuk kebutuhan rumah tangga maupun usaha kuliner.`
+                            }}
+                        </p>
+                    </div>
+
+                    <div class="border-t border-[#E4E0D8]/70 pt-4">
+                        <AddToCartControl
+                            :product-id="selectedProduct.product_id"
+                            :species-name="selectedProduct.species_name"
+                            :available-stock-kg="Number(selectedProduct.stock_kg)"
+                            :current-cart-qty-kg="Number(selectedProduct.current_cart_qty_kg ?? 0)"
                         />
                     </div>
                 </div>
