@@ -33,6 +33,10 @@ const props = defineProps({
         type: Boolean,
         default: false,
     },
+    cleanLocalLabels: {
+        type: Boolean,
+        default: false,
+    },
 });
 
 const months = [
@@ -44,12 +48,13 @@ const months = [
 const month = computed(() => Number(props.filters.month));
 const year = computed(() => Number(props.filters.year));
 const zone = computed(() => props.filters.zone ?? '');
+const years = Array.from({ length: 101 }, (_, index) => 2100 - index);
 
 const groups = computed(() => [
     {
         key: 'tinggi',
         title: 'Rekomendasi Tinggi',
-        description: 'Spesies yang berpotensi diprioritaskan berdasarkan kondisi pasar.',
+        description: 'Stok etalase rendah dan permintaan mendukung tambahan tangkapan.',
         badge: 'Prioritas',
         badgeClass: 'bg-emerald-100 text-emerald-800',
         items: props.recommendations.tinggi ?? [],
@@ -57,7 +62,7 @@ const groups = computed(() => [
     {
         key: 'netral',
         title: 'Netral',
-        description: 'Spesies dengan kondisi pasar yang relatif seimbang.',
+        description: 'Stok masih di bawah batas tinggi dan ada data permintaan.',
         badge: 'Netral',
         badgeClass: 'bg-amber-100 text-amber-800',
         items: props.recommendations.netral ?? [],
@@ -65,17 +70,25 @@ const groups = computed(() => [
     {
         key: 'dibatasi',
         title: 'Dibatasi / Waspada',
-        description: 'Spesies yang perlu dipertimbangkan kembali sebelum ditangkap.',
+        description: 'Pertimbangkan spesies lain karena stok tinggi atau ada peringatan keberlanjutan.',
         badge: 'Perhatian',
         badgeClass: 'bg-red-100 text-red-800',
         items: props.recommendations.dibatasi ?? [],
     },
-]);
+    {
+        key: 'unclassified',
+        title: 'Data Belum Cukup',
+        description: 'Informasi yang tersedia belum cukup untuk menentukan prioritas tangkapan.',
+        badge: 'Data Terbatas',
+        badgeClass: 'bg-slate-100 text-slate-700',
+        items: props.unclassified,
+    },
+].filter((group) => group.items.length > 0));
 
-function updateFilters(selectedMonth, selectedZone) {
+function updateFilters(selectedMonth, selectedYear, selectedZone = '') {
     router.get('/nelayan/rekomendasi', {
         month: selectedMonth,
-        year: year.value,
+        year: selectedYear,
         ...(selectedZone ? { zone: selectedZone } : {}),
     }, {
         preserveState: true,
@@ -84,11 +97,23 @@ function updateFilters(selectedMonth, selectedZone) {
 }
 
 function changeMonth(event) {
-    updateFilters(Number(event.target.value), '');
+    updateFilters(Number(event.target.value), year.value);
+}
+
+function changeYear(event) {
+    updateFilters(month.value, Number(event.target.value));
 }
 
 function changeZone(event) {
-    updateFilters(month.value, event.target.value);
+    updateFilters(month.value, year.value, event.target.value);
+}
+
+// Label tampilan memakai nama biasa. Filter tetap mengirim nilai zona dari database.
+const fixturePrefix = /^(?:[\s[(]*(?:TC[_-]US[-_ ]?34(?:[_-]\d+)*|UAT|US[-_ ]?34|TAN[-_ ]?74|simulasi)\b[\s)\]:/_–—-]*)+/i;
+
+function displayLabel(value, fallback = '') {
+    const label = props.cleanLocalLabels ? value?.replace(fixturePrefix, '').trim() : value;
+    return label || fallback;
 }
 
 function rupiah(value) {
@@ -108,14 +133,14 @@ function displayValue(value, suffix = '') {
         return 'Belum tersedia';
     }
 
-    return `${value}${suffix}`;
+    return `${new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 }).format(Number(value))}${suffix}`;
 }
 
 function conservationLabel(status) {
     return {
         aman: 'Aman (status tercatat)',
         waspada: 'Waspada',
-        overfished: 'Overfished',
+        overfished: 'Penangkapan berlebih',
     }[status] ?? 'Belum diverifikasi';
 }
 
@@ -135,20 +160,20 @@ function isAtRisk(status) {
                     Rekomendasi Spesies Ikan
                 </h1>
                 <p class="mt-2 text-sm text-slate-500">
-                    Temukan spesies ikan yang layak dipertimbangkan
-                    sebagai target tangkapan berdasarkan kondisi pasar
-                    dan keberlanjutan laut.
+                    Pilih target tangkapan dengan mempertimbangkan stok etalase,
+                    permintaan pasar, dan keberlanjutan laut.
                 </p>
             </div>
 
             <!-- Filter -->
             <section class="rounded-2xl border border-slate-200 bg-white p-5">
-                <div class="flex flex-col md:flex-row gap-4">
+                <div class="flex flex-col gap-4 md:flex-row md:flex-wrap">
                     <div>
-                        <label class="mb-2 block text-sm font-semibold text-slate-700">
+                        <label for="advisory-month" class="mb-2 block text-sm font-semibold text-slate-700">
                             Pilih Bulan
                         </label>
                         <select
+                            id="advisory-month"
                             :value="month"
                             @change="changeMonth"
                             class="w-full md:w-64 rounded-lg border-slate-300"
@@ -163,11 +188,28 @@ function isAtRisk(status) {
                         </select>
                     </div>
 
+                    <div>
+                        <label for="advisory-year" class="mb-2 block text-sm font-semibold text-slate-700">
+                            Pilih Tahun
+                        </label>
+                        <select
+                            id="advisory-year"
+                            :value="year"
+                            @change="changeYear"
+                            class="w-full md:w-32 rounded-lg border-slate-300"
+                        >
+                            <option v-for="item in years" :key="item" :value="item">
+                                {{ item }}
+                            </option>
+                        </select>
+                    </div>
+
                     <div v-if="availableZones.length > 0">
-                        <label class="mb-2 block text-sm font-semibold text-slate-700">
+                        <label for="advisory-zone" class="mb-2 block text-sm font-semibold text-slate-700">
                             Zona Penangkapan
                         </label>
                         <select
+                            id="advisory-zone"
                             :value="zone"
                             @change="changeZone"
                             class="w-full md:w-64 rounded-lg border-slate-300"
@@ -178,18 +220,16 @@ function isAtRisk(status) {
                                 :key="item"
                                 :value="item"
                             >
-                                {{ item }}
+                                {{ displayLabel(item, 'Zona tanpa nama') }}
                             </option>
                         </select>
                     </div>
                 </div>
 
                 <p class="mt-3 text-xs text-slate-500">
-                    Periode: {{ months[month - 1] }} {{ year }}
-                    <span v-if="zone"> · Zona: {{ zone }}</span>
+                    {{ months[month - 1] }} {{ year }}<span v-if="zone"> · {{ displayLabel(zone, 'Zona tanpa nama') }}</span>.
+                    Stok menunjukkan jumlah terkini di seluruh etalase TangkapIN.
                 </p>
-
-
             </section>
 
             <!-- Pesan ketika rekomendasi belum tersedia -->
@@ -218,14 +258,9 @@ function isAtRisk(status) {
                 </h2>
 
                 <p class="mx-auto mt-2 max-w-lg text-sm leading-6 text-slate-500">
-                    Data transaksi dan kondisi pasar pada periode ini
-                    belum cukup untuk menghasilkan rekomendasi spesies
-                    yang dapat dipertanggungjawabkan.
-                </p>
-
-                <p class="mt-3 text-xs text-slate-400">
-                    Silakan pilih bulan lain atau periksa kembali setelah
-                    data pasar diperbarui.
+                    {{ zone
+                        ? 'Belum ada panduan tangkapan untuk zona dan periode ini. Pilih zona atau periode lain.'
+                        : 'Belum ada data etalase, penjualan, atau panduan untuk ditampilkan. Coba pilih periode lain atau periksa kembali setelah data diperbarui.' }}
                 </p>
             </section>
 
@@ -245,17 +280,7 @@ function isAtRisk(status) {
                         </p>
                     </div>
 
-                    <div
-                        v-if="group.items.length === 0"
-                        class="rounded-xl border border-dashed border-slate-200 bg-white p-5 text-sm text-slate-500"
-                    >
-                        Belum ada spesies pada kategori ini.
-                    </div>
-
-                    <div
-                        v-else
-                        class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
-                    >
+                    <div class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
                         <article
                             v-for="item in group.items"
                             :key="item.advisory_id"
@@ -263,7 +288,7 @@ function isAtRisk(status) {
                         >
                             <div class="flex flex-wrap items-start justify-between gap-2">
                                 <h3 class="text-lg font-bold text-slate-800">
-                                    {{ item.species?.name ?? 'Spesies Ikan' }}
+                                    {{ displayLabel(item.species?.name, 'Spesies Ikan') }}
                                 </h3>
 
                                 <span
@@ -278,14 +303,25 @@ function isAtRisk(status) {
                                 v-if="isAtRisk(item.sustainability_status)"
                                 class="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"
                             >
-                                <strong>Peringatan keberlanjutan!</strong>
-                                Status spesies:
-                                {{ conservationLabel(item.sustainability_status) }}.
-                                Hindari menjadikannya target prioritas
-                                tanpa panduan konservasi yang valid.
+                                <strong>Peringatan SDG 14.</strong>
+                                Batasi tangkapan agar populasi ikan ini bisa pulih.
                             </div>
 
                             <div class="mt-4 space-y-3 text-sm text-slate-600">
+                                <div class="flex justify-between gap-3">
+                                    <span>Stok Etalase Terkini</span>
+                                    <strong class="text-right text-slate-800">
+                                        {{ displayValue(item.stock_kg, ' kg') }}
+                                    </strong>
+                                </div>
+
+                                <div v-if="item.oldest_stock_age_days != null" class="flex justify-between gap-3">
+                                    <span>Usia Tangkapan Tertua dalam Stok</span>
+                                    <strong class="text-right text-slate-800">
+                                        {{ displayValue(item.oldest_stock_age_days, ' hari') }}
+                                    </strong>
+                                </div>
+
                                 <div class="flex justify-between gap-3">
                                     <span>Estimasi Harga</span>
                                     <strong class="text-right text-slate-800">
@@ -295,7 +331,7 @@ function isAtRisk(status) {
                                 </div>
 
                                 <div class="flex justify-between gap-3">
-                                    <span>Tren Permintaan</span>
+                                    <span>Tren Permintaan Bulanan</span>
                                     <strong class="text-right capitalize text-slate-800">
                                         {{ item.demand_trend ?? 'Belum tersedia' }}
                                     </strong>
@@ -321,7 +357,7 @@ function isAtRisk(status) {
                                 >
                                     <span>Zona</span>
                                     <strong class="text-right text-slate-800">
-                                        {{ item.fishing_zone }}
+                                        {{ displayLabel(item.fishing_zone, 'Zona tanpa nama') }}
                                     </strong>
                                 </div>
 
@@ -331,98 +367,33 @@ function isAtRisk(status) {
                                 >
                                     <span>Musim</span>
                                     <strong class="text-right text-slate-800">
-                                        {{ item.season_name }}
+                                        {{ displayLabel(item.season_name, 'Belum tersedia') }}
                                     </strong>
                                 </div>
                             </div>
 
-                            <p
-                                v-if="item.advisory_notes"
-                                class="mt-4 rounded-lg bg-slate-50 p-3 text-sm leading-6 text-slate-600"
+                            <div
+                                v-if="!isAtRisk(item.sustainability_status) || item.is_overstocked"
+                                class="mt-4 space-y-2 rounded-lg bg-slate-50 p-3 text-sm leading-6 text-slate-600"
                             >
-                                {{ item.advisory_notes }}
-                            </p>
+                                <p>{{ item.recommendation_reason }}</p>
+                                <p v-if="item.alternatives.length > 0">
+                                    <strong>Saran tangkapan</strong>
+                                    {{ item.alternatives.map((name) => displayLabel(name, 'Spesies lain')).join(', ') }}.
+                                </p>
+                                <p v-else-if="item.is_overstocked">
+                                    Belum ada saran tangkapan lain.
+                                </p>
+                            </div>
                         </article>
                     </div>
                 </section>
             </div>
 
-            <!-- Informasi produk yang belum memiliki cukup data pasar -->
-            <section
-                v-if="unclassified.length > 0"
-                class="space-y-4"
-            >
-                <div>
-                    <h2 class="text-xl font-bold text-slate-800">
-                        Informasi Pasar — Data Belum Cukup
-                    </h2>
-                    <p class="mt-1 text-sm text-slate-500">
-                        Produk ikan yang tersedia di TangkapIN,
-                        tetapi belum dapat dikategorikan berdasarkan
-                        permintaan pasar.
-                    </p>
-                </div>
-
-                <div class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-                    <article
-                        v-for="item in unclassified"
-                        :key="item.advisory_id"
-                        class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
-                    >
-                        <div class="flex flex-wrap items-start justify-between gap-2">
-                            <h3 class="text-lg font-bold text-slate-800">
-                                {{ item.species?.name ?? 'Spesies Ikan' }}
-                            </h3>
-                            <span class="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">
-                                Data Terbatas
-                            </span>
-                        </div>
-
-                        <div class="mt-4 space-y-3 text-sm text-slate-600">
-                            <div class="flex justify-between gap-3">
-                                <span>Estimasi Harga</span>
-                                <strong class="text-right text-slate-800">
-                                    {{ rupiah(item.estimated_price_per_kg) }}
-                                    <span v-if="item.estimated_price_per_kg != null">/kg</span>
-                                </strong>
-                            </div>
-
-                            <div class="flex justify-between gap-3">
-                                <span>Tren Permintaan</span>
-                                <strong class="text-right text-slate-800">
-                                    Belum tersedia
-                                </strong>
-                            </div>
-
-                            <div class="flex justify-between gap-3">
-                                <span>Estimasi Serapan</span>
-                                <strong class="text-right text-slate-800">
-                                    Belum tersedia
-                                </strong>
-                            </div>
-
-                            <div class="flex justify-between gap-3">
-                                <span>Keberlanjutan</span>
-                                <strong class="text-right text-slate-800">
-                                    {{ conservationLabel(item.sustainability_status) }}
-                                </strong>
-                            </div>
-                        </div>
-
-                        <p class="mt-4 rounded-lg bg-slate-50 p-3 text-sm leading-6 text-slate-600">
-                            Data penjualan belum cukup untuk menentukan
-                            prioritas penangkapan spesies ini.
-                        </p>
-                    </article>
-                </div>
-            </section>
-
             <!-- Informasi SDG 14 -->
             <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
                 <p class="text-sm leading-6 text-emerald-800">
                     <strong>SDG 14 — Ekosistem Laut.</strong>
-                    Rekomendasi berdasarkan permintaan pasar tidak
-                    otomatis berarti spesies aman ditangkap.
                     Perhatikan status keberlanjutan dan ketentuan
                     konservasi sebelum menentukan target melaut.
                 </p>
