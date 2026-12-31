@@ -26,7 +26,7 @@ class CustomerDashboardController extends Controller
             }
         }
 
-        $products = Product::with('catchRecord.species')
+        $products = Product::with(['catchRecord.species', 'catchRecord.user:user_id,name'])
             ->published()
             ->get()
             ->sortByDesc(function (Product $product): string {

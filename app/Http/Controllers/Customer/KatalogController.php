@@ -25,7 +25,7 @@ class KatalogController extends Controller
             }
         }
 
-        $products = Product::with('catchRecord.species')
+        $products = Product::with(['catchRecord.species', 'catchRecord.user:user_id,name'])
             ->published()
             ->get()
             ->map(fn (Product $product) => $product->toCatalogItem((float) ($cartQtyMap[$product->product_id] ?? 0)))

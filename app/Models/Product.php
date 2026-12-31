@@ -123,6 +123,11 @@ class Product extends Model
         $speciesName = $species?->name ?? 'Hasil Laut Segar';
         $category = self::resolveSpeciesCategory($speciesName);
         $captureDate = $this->catchRecord?->capture_date;
+        $freshness = self::resolveFreshnessStatus($captureDate);
+        $rawDescription = trim((string) ($species?->description ?? ''));
+        $nelayanName = ($this->catchRecord && $this->catchRecord->relationLoaded('user'))
+            ? ($this->catchRecord->user?->name ?? 'Nelayan Mitra TangkapIN')
+            : 'Nelayan Mitra TangkapIN';
 
         return [
             'product_id' => $this->product_id,
@@ -130,11 +135,59 @@ class Product extends Model
             'category_key' => $category['key'],
             'category_label' => $category['label'],
             'image_url' => $species ? $species->resolveImageUrl() : self::resolveSpeciesImageUrl($speciesName),
+            'description' => $rawDescription !== '' ? $rawDescription : null,
+            'freshness_label' => $freshness['label'],
+            'freshness_status' => $freshness['detail'],
+            'nelayan_name' => $nelayanName,
+            'catch_weight_kg' => $this->catchRecord ? (float) $this->catchRecord->weight_kg : null,
             'price_per_kg' => (float) $this->price_per_kg,
             'stock_kg' => (float) $this->stock_kg,
             'capture_date' => $captureDate?->format('Y-m-d'),
             'capture_date_formatted' => $captureDate?->translatedFormat('d M Y') ?? '-',
             'current_cart_qty_kg' => $cartQtyKg,
+        ];
+    }
+
+    /**
+     * Menentukan label dan keterangan kesegaran berdasarkan tanggal tangkapan.
+     *
+     * @return array{label: string, detail: string}
+     */
+    public static function resolveFreshnessStatus(?\Carbon\CarbonInterface $captureDate): array
+    {
+        if (! $captureDate) {
+            return [
+                'label' => 'Kualitas Cold-Chain',
+                'detail' => 'Hasil laut segar yang disimpan dengan rantai dingin standar TangkapIN.',
+            ];
+        }
+
+        $daysOld = (int) $captureDate->copy()->startOfDay()->diffInDays(now()->startOfDay(), false);
+
+        if ($daysOld <= 0) {
+            return [
+                'label' => 'Sangat Segar (Hari Ini)',
+                'detail' => 'Baru ditangkap hari ini dan langsung disimpan dalam rantai dingin standar TangkapIN.',
+            ];
+        }
+
+        if ($daysOld === 1) {
+            return [
+                'label' => 'Segar (Tangkapan Kemarin)',
+                'detail' => 'Hasil tangkapan 1 hari lalu dengan suhu rantai dingin terjaga optimal.',
+            ];
+        }
+
+        if ($daysOld <= 3) {
+            return [
+                'label' => 'Segar Terjaga',
+                'detail' => "Ditangkap {$daysOld} hari lalu, kesegaran dijaga melalui penyimpanan cold-chain TangkapIN.",
+            ];
+        }
+
+        return [
+            'label' => 'Cold-Chain Terjaga',
+            'detail' => 'Disimpan dalam penyimpanan rantai dingin standar TangkapIN untuk menjaga kualitas hasil laut.',
         ];
     }
 }
